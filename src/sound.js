@@ -84,6 +84,10 @@
   // MY-125 (A19): the three loudest menu files, about 5 dB down.
   const LEVEL = { 'ui.confirm': 0.56, 'ui.pause': 0.56, 'ui.toggle': 0.56 };
   const BACK = ['controls>home_base', 'arenas>home_base', 'home_base>gameover', 'home_base>victory', 'upgrades>pause', 'controls>pause', 'leave_confirm>pause'];
+  // MY-129 (A20-A22): key sounds take a voice from the oldest other sound; jingles sit outside the pool.
+  const KEY_SOUNDS = ['sfx.heroHurt', 'sfx.unlock', 'sfx.weaponDrop', 'sfx.levelUp', 'sfx.waveStart', 'sfx.waveClear', 'sfx.enchantOffer', 'sfx.enchant'];
+  const isKey = (k) => k.startsWith('ui.') || KEY_SOUNDS.includes(k);
+  const JINGLE_GAIN = 1 / 1.4; // the music bus runs at 1.4 at the default 70%
   const mobKind = (game, d) => { const m = game && game.mobs && game.mobs.find((q) => q.id === d.id); return (m && m.kind) || d.type || null; };
   // Every audio key an event plays, as [key, rate] pairs.
   function route(type, d = {}, game = null) {
@@ -160,7 +164,7 @@
     const warn = opts.warn || ((m) => { try { console.warn(m); } catch (e) { /* none */ } });
     const rand = opts.random || Math.random;
     const s = { ctx: null, master: null, sfxGain: null, musicGain: null, muted: !!opts.muted, started: false, voices: [], last: {}, log: [], noise: null,
-      away: false, volume: { music: 70, sfx: 100 }, manifest: null, manifestState: 'idle', raw: {}, buffers: {}, failed: {}, music: null, track: null, want: null };
+      away: false, live: [], tune: null, volume: { music: 70, sfx: 100 }, manifest: null, manifestState: 'idle', raw: {}, buffers: {}, failed: {}, music: null, track: null, want: null };
     const gainOf = (k) => s.volume[k] / 100;
     s.start = () => {
       if (s.started) { if (!s.away && s.ctx && s.ctx.state === 'suspended' && s.ctx.resume) s.ctx.resume().catch(() => {}); return; }
@@ -252,17 +256,28 @@
       const logName = synth || key;
       if ((!file && !synth) || !s.started || s.muted || s.away) return false;
       const t = now();
-      s.voices = s.voices.filter((v) => v > t);
-      if (s.voices.length >= MAX_VOICES) return false;
+      // Voices end by their own clock, never by an end handler, so a stopped one can't free another's slot.
+      s.live = s.live.filter((v) => v.end > t); s.voices = s.live.map((v) => v.end);
       if (s.last[key] !== undefined && t - s.last[key] < MIN_GAP_MS) return false;
+      const top = isKey(key);
+      if (s.live.length >= MAX_VOICES) {
+        const i = top ? s.live.findIndex((v) => !v.top) : -1;
+        if (i < 0) return false;
+        for (const n of s.live[i].nodes) try { n.src.stop(); if (n.g.disconnect) n.g.disconnect(); } catch (e) { /* stopped */ }
+        s.live.splice(i, 1);
+      }
       s.last[key] = t;
       const r = COMBAT.test(key) ? rate * (0.95 + rand() * 0.1) : rate;
-      s.voices.push(t + (file ? file.duration / r : duration(synth)) * 1000);
-      s.log.push({ name: logName, key: key.includes('.') ? key : null, src: file ? 'file' : 'synth', t: Math.round(t) });
-      if (s.log.length > 200) s.log.shift();
-      if (s.ctx) { if (file) { const vol = (s.manifest.files[key] || {}).volume; playBuffer(file, r, s.sfxGain, LEVEL[key] ? (vol === undefined ? 1 : vol) * LEVEL[key] : vol); } else synth && synthNote(synth); }
+      const voice = { end: t + (file ? file.duration / r : duration(synth)) * 1000, top, nodes: [] };
+      s.live.push(voice); s.voices = s.live.map((v) => v.end);
+      note(logName, key, file, t);
+      if (s.ctx) { if (file) { const vol = (s.manifest.files[key] || {}).volume; voice.nodes.push(playBuffer(file, r, s.sfxGain, LEVEL[key] ? (vol === undefined ? 1 : vol) * LEVEL[key] : vol)); } else if (synth) voice.nodes = synthNote(synth); }
       return true;
     };
+    function note(name, key, file, t) {
+      s.log.push({ name, key: key.includes('.') ? key : null, src: file ? 'file' : 'synth', t: Math.round(t) });
+      if (s.log.length > 200) s.log.shift();
+    }
     function playBuffer(buf, rate, out, vol, loop) {
       const c = s.ctx, src = c.createBufferSource(), g = c.createGain();
       src.buffer = buf; src.playbackRate.value = rate; src.loop = !!loop;
@@ -270,15 +285,15 @@
       src.connect(g); g.connect(out); src.start();
       return { src, g };
     }
-    function synthNote(name) {
-      const c = s.ctx, t0 = c.currentTime;
+    function synthNote(name, out) {
+      const c = s.ctx, t0 = c.currentTime, nodes = [];
       for (const [wave, f0, f1, len, vol, delay = 0] of SOUNDS[name]) {
         const a = t0 + delay, b = a + len;
         const g = c.createGain();
         g.gain.setValueAtTime(0.0001, a);
         g.gain.exponentialRampToValueAtTime(vol, a + Math.min(0.01, len / 4));
         g.gain.exponentialRampToValueAtTime(0.0001, b);
-        g.connect(s.sfxGain || s.master);
+        g.connect(out || s.sfxGain || s.master);
         let src;
         if (wave === 'noise') {
           src = c.createBufferSource();
@@ -297,7 +312,9 @@
         }
         src.start(a);
         src.stop(b + 0.02);
+        nodes.push({ src, g });
       }
+      return nodes;
     }
     // One music track at a time with a 0.8 s crossfade; a missing track is silence.
     const FADE = 0.8;
@@ -312,13 +329,43 @@
       s.want = key; s.track = key;
       if (s.ctx) stopMusic();
       if (!key || !s.ctx || !s.buffers[key]) return;
+      fadeTune();
       const vol = (s.manifest.files[key] || {}).volume;
       const m = playBuffer(s.buffers[key], 1, s.musicGain, 0, true), target = vol === undefined ? 1 : vol;
       m.g.gain.setValueAtTime(0, s.ctx.currentTime); m.g.gain.linearRampToValueAtTime(target, s.ctx.currentTime + FADE);
       s.music = m;
     };
     // Victory and Game Over: stop the loop and play the jingle once.
-    s.jingle = (key) => { s.want = null; s.track = key; if (s.ctx) stopMusic(); return s.play(key); };
+    function fadeTune() {
+      const m = s.tune;
+      if (!m) return;
+      s.tune = null;
+      const c = s.ctx;
+      try {
+        m.g.gain.setValueAtTime(m.g.gain.value, c.currentTime); m.g.gain.linearRampToValueAtTime(0, c.currentTime + FADE);
+        for (const n of m.nodes) n.src.stop(c.currentTime + FADE + 0.05);
+      } catch (e) { /* stopped */ }
+    }
+    s.jingle = (key) => {
+      s.want = null; s.track = key; if (s.ctx) stopMusic();
+      const file = s.buffers[key], synth = SOUNDS[key] ? key : synthOf(key);
+      if ((!file && !synth) || !s.started || s.muted || s.away) return false;
+      const t = now();
+      if (s.last[key] !== undefined && t - s.last[key] < MIN_GAP_MS) return false;
+      s.last[key] = t;
+      fadeTune();
+      note(synth || key, key, file, t);
+      if (!s.ctx) return true;
+      if (file) {
+        const vol = (s.manifest.files[key] || {}).volume, m = playBuffer(file, 1, s.musicGain, (vol === undefined ? 1 : vol) * JINGLE_GAIN);
+        const tune = (s.tune = { key, g: m.g, nodes: [m] });
+        m.src.onended = () => { if (s.tune === tune) s.tune = null; };
+      } else {
+        const g = s.ctx.createGain(); g.gain.value = JINGLE_GAIN; g.connect(s.musicGain);
+        s.tune = { key, g, nodes: synthNote(synth, g) };
+      }
+      return true;
+    };
     s.event = (type, d, game) => {
       if (type === 'gameOver') { s.jingle('music.gameOver'); return; }
       if (type === 'enchantOffer') return; // the app sounds it when the pick opens
@@ -336,6 +383,7 @@
       }
       else if (prev === 'playing' && scr === 'pause') s.play('ui.pause');
       s.watch(app);
+      if ((prev === 'victory' || prev === 'gameover') && scr !== 'victory' && scr !== 'gameover') fadeTune();
       s.setMusic(musicFor(app));
     };
     // Medals earned, advancements, run-end unlock rows and in-game unlock notices (AUDIO_AUDIT 77, 78).
@@ -367,7 +415,7 @@
       if (notes && notes === w.notes && n > w.n && notes.slice(w.n).some((t) => UNLOCK_TEXT.test(String(t)) && !String(t).startsWith('NEW WEAPON DROPPED'))) s.play('ui.notice');
     };
     s.snapshot = () => ({ started: s.started, muted: s.muted, away: s.away, output: s.output(), voices: s.voices.filter((v) => v > now()).length, volume: Object.assign({}, s.volume),
-      manifest: s.manifestState, loaded: Object.keys(s.buffers).sort(), failed: Object.keys(s.failed).sort(), track: s.track, music: !!s.music, log: s.log.map((e) => Object.assign({}, e)) });
+      manifest: s.manifestState, loaded: Object.keys(s.buffers).sort(), failed: Object.keys(s.failed).sort(), track: s.track, music: !!s.music, jingle: s.tune ? s.tune.key : null, log: s.log.map((e) => Object.assign({}, e)) });
     return s;
   }
   M.Sound = { SOUNDS, EVENTS, soundFor, route, musicFor, FALLBACK, VOICE, UI, createSound, MAX_VOICES, MIN_GAP_MS, duration };

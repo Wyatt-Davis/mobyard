@@ -1347,7 +1347,18 @@
         g2.fillStyle = edge || fill; g2.fillRect(ox + x, oy + y, w, h);
         if (edge) { g2.fillStyle = fill; g2.fillRect(ox + x + t, oy + y + t, w - 2 * t, h - 2 * t); }
       };
-      const gear = (state) => { const b = A39.buttons.gear; q39(b.states[state], b.x, b.y); };
+      // MY-128: a piece drawn in three parts, without the two plain columns (or rows) named in cut.
+      const cut39 = (k, x, y, cut, rows) => {
+        const im = images[A39.pieces[k].file], n = rows ? im.height : im.width;
+        let to = 0;
+        for (const [a, b] of [[0, cut[0]], [cut[0] + 1, cut[1]], [cut[1] + 1, n]]) {
+          if (rows) g2.drawImage(im, 0, a, im.width, b - a, ox + x, oy + y + to, im.width, b - a);
+          else g2.drawImage(im, a, 0, b - a, im.height, ox + x + to, oy + y, b - a, im.height);
+          to += b - a;
+        }
+      };
+      const gear = (state) => { const b = M.UI.HOME.gear; cut39(A39.buttons.gear.states[state], b.x, b.y, b.cut, true); };
+      const tab = (k, x, y) => cut39(k, x, y, M.UI.HOME.tabs.cut, false);
       const button = (e, focus) => {
         if (e.live) {
           if (e.id === 'settings') { gear(focus || app.settings || app.screen === 'reset_confirm' ? 'focused' : 'normal'); return; }
@@ -1626,11 +1637,11 @@
       g2.globalAlpha = 1;
       // Tabs go over the panel so the active one joins it.
       for (const e of frameEls) {
-        if (e.type === 'later_tab') { q39(A39.tabs[e.id].locked.piece, e.x + M.UI.shakeX(app.shake, e.id), e.y); continue; }
+        if (e.type === 'later_tab') { tab(A39.tabs[e.id].locked.piece, e.x + M.UI.shakeX(app.shake, e.id), e.y); continue; }
         if (e.type !== 'tab') continue;
         const T = A39.tabs[e.id], on = current === e.id, focus = sel === e.id;
-        q39((on ? T.selected : focus || hovered === e.id ? T.hover : T.normal).piece, e.x, e.y);
-        if (!on && badges.includes(e.id)) q39('badge', e.x + 62, 49);
+        tab((on ? T.selected : focus || hovered === e.id ? T.hover : T.normal).piece, e.x, e.y);
+        if (!on && badges.includes(e.id)) q39('badge', e.x + M.UI.HOME.tabs.badge, 49);
         if (on && focus) {
           g2.fillStyle = GOLD;
           g2.fillRect(ox + e.x + 1, oy + e.y + 1, e.w - 2, 1); g2.fillRect(ox + e.x + 1, oy + e.y + 2, 1, e.h - 2); g2.fillRect(ox + e.x + e.w - 2, oy + e.y + 2, 1, e.h - 2);
@@ -1682,7 +1693,7 @@
     function drawPick(app) {
       const ox = layout.arenaX, oy = layout.arenaY, game = app.game(), offer = game.variety.offer, P = M.UI.PICK;
       const els = A19.pick.layout.elements, el = (id) => els.find((e) => e.id === id);
-      nine(p19('panel_pick'), ox + P.x, oy + P.y, P.w, P.h, 8);
+      nine(p19('panel_pick'), ox + P.x, oy + P.y, P.w, app.pickReveal ? P.h : P.short, 8);
       const head = el('heading');
       glyph(head.text, ox + head.x, oy + P.titleY, head);
       const C0 = M.UI.pickContext(game), tw = C0.text.length * 8, all = tw + (C0.held.length ? 8 + C0.held.length * 20 - 4 : 0), cx0 = ox + 320 - Math.floor(all / 2);
@@ -1704,10 +1715,10 @@
         });
         if (D.note) text(D.note, cx, y + (D.weapons.length ? P.note : P.detail), 'skb', 8, LK.salmon, 'center');
       }
+      if (!app.pickReveal) return;
       g2.drawImage(p19('divider_pick'), ox + 56, oy + P.dividerY);
-      const rev = el('reveal'), hint = el('hint');
-      if (app.pickReveal) glyph(rev.text, ox + rev.x, oy + P.revealY, rev);
-      glyph(P.hint, ox + hint.x, oy + (app.pickReveal ? P.hintY : P.aloneY), hint);
+      const rev = el('reveal');
+      glyph(rev.text, ox + rev.x, oy + P.aloneY, rev);
     }
     function drawStrip(app, B, sel) {
       const S = A19.upgrades_strip, owned = app.game().variety.owned;

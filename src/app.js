@@ -9,10 +9,9 @@
 
   // MY-69: the footer hint for each Home Base tab and view.
   const HINTS = Object.freeze({ beacon: 'BEACON POWERS HELP IN EVERY RUN', table: 'TABLE ENCHANTS JOIN YOUR PICKS FOR GOOD', loadout: 'CHOOSE WHO AND WHAT YOU BRING',
-    trades: 'FILTERS: CLICK, UP/DOWN + ENTER, OR Z/C', journal: 'FINISH GOALS IN RUNS TO EARN REWARDS', play: 'READY? PICK AN ARENA NEXT',
-    later: 'OPENS WITH A NEW HERO, WEAPON OR LOOK', filters: 'FILTERS: CLICK, UP/DOWN + ENTER, OR Z/C',
-    looks: 'LEFT / RIGHT OR CLICK TO CHANGE', place: 'ENTER OR CLICK TO PLACE OR REMOVE',
-    tabs: 'LEFT / RIGHT + ENTER, OR Q / E FOR TABS', earn: 'EARN EMERALDS IN RUNS TO BUY POWERS' });
+    trades: 'BUY OR EARN LOOKS FOR YOUR HERO AND YARD', journal: 'FINISH GOALS IN RUNS TO EARN REWARDS', play: 'READY? PICK AN ARENA NEXT',
+    later: 'OPENS WITH A NEW HERO, WEAPON OR LOOK',
+    looks: 'LOOKS FOR YOUR HERO AND YARD', earn: 'EARN EMERALDS IN RUNS TO BUY POWERS' });
   // First-visit lines of the Journal and Loadout views, shown in the footer hint's place.
   const REVEALS = Object.freeze({ advancements: 'FINISH GOALS IN YOUR RUNS TO EARN REWARDS', mastery: 'WEAPON KILLS UNLOCK SKINS AND EMERALDS', bestiary: 'DEFEAT MOBS TO FILL THE BESTIARY',
     loadout: 'CHOOSE A HERO AND WEAPONS FOR YOUR NEXT RUN', cosmetics: 'CHOOSE COSMETICS FOR YOUR HERO AND YARD' });
@@ -310,11 +309,11 @@
       if (app.laterHint && it) return HINTS.later;
       if (app.playPress || (it && it.id === 'play')) return HINTS.play;
       const key = app.tab === 'beacon' && app.table && app.view === 'table' ? 'table' : app.tab;
-      const base = it && it.tab && app.tabs().length > 1 ? HINTS.tabs : null;
-      if (key === 'journal') return app.journalReveal ? REVEALS[app.section] : base || (app.trades ? HINTS.filters : HINTS.journal);
-      if (key === 'loadout') return app.loadoutReveal ? REVEALS[app.lsection] || REVEALS.loadout : base ? base : it && it.choice && M.UI ? M.UI.cardDetail(app.save, it.choice) : inWear() ? (it && it.cosmetic ? HINTS.place : HINTS.looks) : app.trades ? HINTS.filters : HINTS.loadout;
+      // MY-127: the open tab's info line, also while a tab has focus.
+      if (key === 'journal') return app.journalReveal ? REVEALS[app.section] : HINTS.journal;
+      if (key === 'loadout') return app.loadoutReveal ? REVEALS[app.lsection] || REVEALS.loadout : it && it.choice && M.UI ? M.UI.cardDetail(app.save, it.choice) : inWear() ? HINTS.looks : HINTS.loadout;
       if (key === 'beacon' && app.reveal) return !canBuyBeacon() ? HINTS.earn : app.reveal;
-      return base || HINTS[key] || HINTS.beacon;
+      return HINTS[key] || HINTS.beacon;
     };
     // MY-83: first-run control prompt, in memory only. MY-84: HUD fade on end screens.
     app.promptTicks = null; app.hudFade = null;

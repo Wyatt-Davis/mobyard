@@ -104,6 +104,9 @@
     hint: { type: 'text', id: 'hint', x: 310, y: 358, align: 'center', font: SILK, size: 8, color: '#aaf0a0', max_w: 280 },
     menu: { x: 396, y: 50, w: 220, h: 194 },
     divider: 192,
+    // MY-128: on the visible edges of the panel (x 265-614) and the balance card (y 21-44). cut: the plain columns or rows dropped from the art.
+    tabs: { x: 265, w: 66, step: 71, badge: 60, cut: [3, 64] },
+    gear: { x: 592, y: 21, w: 24, h: 24, cut: [4, 21] },
     items: [['sound', 78], ['music_vol', 100], ['sfx_vol', 122], ['fullscreen', 144], ['controls', 166], ['reset_progress', 214]].map(([id, y]) => ({ type: 'menu_item', id, x: 406, y, w: 200, h: 18 })),
   };
   // MY-72: Beacon and Enchant rows (home_a38 controls.upgrade_row, panels.beacon, panels.enchant).
@@ -258,7 +261,7 @@
     const button = held ? buyButton({ cost: held.cost, pressed: true }) : buyButton({ cost: R.cost || 0, emeralds: save.emeralds, owned: R.owned && !later, locked, focus });
     const G = !held && R.base === 'earned_locked' ? lookGoal(save, id) : null;
     if (G) Object.assign(button, { text: (G.best ? 'BEST ' : '') + G.p + '/' + G.n, live: true, progress: LOCK_BOX });
-    const sub = later ? M.ART.trades_a31.row_states.coming_later.status : R.owned ? (C.DECOR.includes(id) ? 'PRESS TO PLACE IN LOADOUT' : 'PRESS TO WEAR IN LOADOUT')
+    const sub = later ? M.ART.trades_a31.row_states.coming_later.status : R.owned ? (C.DECOR.includes(id) ? 'PLACE IT IN LOADOUT' : 'WEAR IT IN LOADOUT')
       : locked ? (SHORT[id] ? fillT({ template: SHORT[id], sources: D.requirement.sources }) : R.detail) : TRADE_USE[C.ITEMS[id].kind] || 'COSMETIC ONLY';
     const icon = locked ? M.ART.loadout_a33.pieces[M.ART.loadout_a33.items[id].locked_icon].file : M.ART.trades_a31.pieces[R.icon].file;
     return { id, state, later, name: R.name, icon, sub, subColor: locked ? '#ffc4b0' : BODY, button, fill: focus ? ROW_FOCUS.fill : st.fill, border: focus ? ROW_FOCUS.border : st.border,
@@ -363,7 +366,7 @@
       else if (M.FilterList.isHead(id)) out.push(place(id, J.bestiary.elements.find((e) => e.type === 'biome_header'), 118 + k * 32, { id: 'biome_' + id.slice(1), item: id.slice(1) }));
       else out.push(place('b' + id, J.bestiary.elements.find((e) => e.type === 'mob_row'), 118 + k * 32, { id: 'mob_' + nth(i), item: id }));
     });
-    if (f.scrolls()) out.push(...listBar(f, { y: 314 }), say('list_hint', 606, 326, 'SCROLL OR UP/DOWN', BODY, { align: 'right' }));
+    if (f.scrolls()) out.push(...listBar(f, { y: 314 }));
     return out;
   }
   const CARD_STATES = { normal: { fill: ROWFILL, border: LINE, line: BODY }, equipped: { fill: '#182c1c', border: GREEN, line: GREEN }, locked: { fill: '#121016', border: '#3a3444', line: SALMON } };
@@ -541,7 +544,6 @@
       pet: { facing: 'SE', x: CARD.x + 80, y: CARD.y + 37 }, tx: CARD.x + 156 });
   }
   const flashAlpha = (f, id) => (f && f.id === id ? 0.4 * (1 - f.age / f.ticks) : 0);
-  const sectionKeys = (list) => list.map((e) => (e.text === 'Q / E CHANGES SECTION' ? Object.assign({}, e, { text: 'Z / C CHANGES SECTION' }) : e));
   let frameBase = null, resetEls = null;
   function frameElements() {
     if (frameBase) return frameBase;
@@ -551,7 +553,7 @@
       const dx = 434 - e.x, mv = (o) => Object.assign({}, o, { x: o.x + dx });
       return Object.assign(mv(e), { icon: mv(e.icon), label: mv(e.label), value: mv(e.value) });
     }).concat([HOME.back, Object.assign({ type: 'menu_item', id: 'play', label: 'PLAY', live: true }, rect(B.play)),
-      Object.assign({ type: 'menu_item', id: 'settings', label: 'SETTINGS', live: true }, rect(B.gear))]);
+      Object.assign({ type: 'menu_item', id: 'settings', label: 'SETTINGS', live: true }, rect(HOME.gear))]);
     return frameBase;
   }
   const RESET_TEXT = { line_1: 'THIS ERASES ALL YOUR PROGRESS, INCLUDING', line_2: 'EMERALDS, UNLOCKS, LOADOUT AND COSMETICS.', line_3: 'BEST SCORES AND SETTINGS STAY.' };
@@ -568,9 +570,9 @@
   // The Home Base frame with the visible tabs placed left to right on the tab strip.
   function homeFrame(app) {
     const base = frameElements();
-    const S = M.ART.home_a39.tab_strip, tabs = tabsOf(app);
+    const S = M.ART.home_a39.tab_strip, T = HOME.tabs, tabs = tabsOf(app);
     const later = laterOf(app);
-    const placed = S.order.filter((t) => tabs.includes(t) || later.includes(t)).map((t, i) => ({ type: tabs.includes(t) ? 'tab' : 'later_tab', id: t, label: tabs.includes(t) ? t.toUpperCase() : 'LATER', x: S.x + i * S.step, y: S.y, w: S.w, h: S.h }));
+    const placed = S.order.filter((t) => tabs.includes(t) || later.includes(t)).map((t, i) => ({ type: tabs.includes(t) ? 'tab' : 'later_tab', id: t, label: tabs.includes(t) ? t.toUpperCase() : 'LATER', x: T.x + i * T.step, y: S.y, w: T.w, h: S.h }));
     const at = base.findIndex((e) => e.type === 'tab');
     return base.slice(0, at).concat(placed, base.slice(at).filter((e) => e.type !== 'tab'));
   }
@@ -752,7 +754,7 @@
   function stripLine(app) {
     const g = app.game(), held = g.variety.owned, it = app.items()[app.sel];
     if (!held.length) return { text: COMBO.empty, detail: null };
-    if (!it || !held.includes(it.id)) return { text: COMBO.hint, detail: null };
+    if (!it || !held.includes(it.id)) return null;
     return { text: M.Variety.describe(it.id, g).join(' '), detail: enchantDetail(it.id) };
   }
   // Clickable areas for the current screen, matching what render.js draws.
@@ -823,7 +825,7 @@
     if (a) return a;
     // A click outside the open gear menu, or on the gear, closes it.
     if (settingsOpen(app) && !inside(Object.assign({}, HOME.menu, { x: L.arenaX + HOME.menu.x, y: L.arenaY + HOME.menu.y }))) {
-      const g = M.ART.home_a39.buttons.gear, onGear = inside({ x: L.arenaX + g.x, y: L.arenaY + g.y, w: g.w, h: g.h });
+      const g = HOME.gear, onGear = inside({ x: L.arenaX + g.x, y: L.arenaY + g.y, w: g.w, h: g.h });
       return { kind: 'close', id: onGear ? 'settings' : 'outside', index: -1 };
     }
     return null;
@@ -898,7 +900,7 @@
   }
   const PEARL_REVEAL = { iconX: 32, iconY: 24, x: 46, y: 26 };
   // MY-88: enchant pick footer and the Arena select info spot.
-  const PICK = { hint: 'ARROWS + ENTER, OR CLICK A CARD', x: 40, y: 36, w: 560, h: 310, titleY: 50, countY: 78, cardY: 96, cardH: 200, dividerY: 306, aloneY: 319, revealY: 313, hintY: 324,
+  const PICK = { x: 40, y: 36, w: 560, h: 310, short: 280, titleY: 50, countY: 78, cardY: 96, cardH: 200, dividerY: 306, aloneY: 319,
     icon: 22, name: 75, desc: 94, detail: 122, weapons: 138, note: 174, dim: 0.4 };
   const INFO = { right: 608, y1: 23, y2: 33, max: 180, gap: 4 };
   const LOCK_IN = { nether: 'IN OVERWORLD', end: 'IN THE NETHER' };
@@ -973,7 +975,7 @@
   }
   // MY-81: the in-run upgrades screen.
   const COMBO = { title: 'COMBO UNLOCKS', x: 16, y: 30, w: 608, h: 356, titleY: 42, subY: 65, gap: 16, rowX: 32, rowY: 80, rowW: 284, rowH: 32, step: 34, colGap: 8,
-    strip: { y: 288, h: 54, slotX: 136, slotW: 112 }, back: COMBO_BACK, empty: 'BEAT A BOSS WAVE TO PICK ONE', hint: 'UP OR HOVER TO READ AN ENCHANTMENT',
+    strip: { y: 288, h: 54, slotX: 136, slotW: 112 }, back: COMBO_BACK, empty: 'BEAT A BOSS WAVE TO PICK ONE',
     status: { earned: 'EARNED', locked: 'LOCKED', next: 'NEXT', ground: 'ON THE GROUND' }, subs: ['REACH THE xN COMBO IN A RUN TO UNLOCK EACH ONE', 'CHAIN KILLS TO RAISE YOUR COMBO'] };
   M.UI = { unlockView, cardDetail, lookPreview, shakeX, sparks, tradePreview, GEAR_VOL, SELECT, difficultyLines, difficultyInfo, arenaBrief, arenaCard, newTag, enchantDetail, enchantCard, pickContext, pickCards, comboEffect, comboRows, stripLine, END, LIST, endLayout, listLayout, endStats, victoryHelp, causeText, nextGoal, wrap2, PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
