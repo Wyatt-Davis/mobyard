@@ -80,7 +80,10 @@
     'sfx.hit': 'hit', 'sfx.poof': 'mobDeath', 'sfx.heroHurt': 'heroHurt', 'sfx.explosion': 'explosion', 'sfx.hiss': 'creeperHiss', 'mob.ravager': 'ravagerRoar',
     'sfx.witherShoot': 'witherAttack', 'sfx.beam': 'elderAttack', 'sfx.dragonBreath': 'dragonAttack', 'sfx.elite': 'elite', 'sfx.pickup': 'pickup', 'sfx.emerald': 'pickup',
     'sfx.chestOpen': 'chest', 'sfx.unlock': 'weaponUnlock', 'sfx.levelUp': 'upgrade', 'sfx.teleport': 'pearl', 'sfx.waveStart': 'waveStart', 'sfx.waveClear': 'waveClear',
-    'music.victory': 'victory', 'music.gameOver': 'gameOver', 'ui.move': 'menuMove', 'ui.toggle': 'menuMove', 'ui.tab': 'menuMove', 'ui.purchase': 'purchase', 'sfx.fireball': 'bow', 'sfx.shulkerShot': 'bow', 'sfx.enchant': 'enchantPick' };
+    'music.victory': 'victory', 'music.gameOver': 'gameOver', 'ui.move': 'menuMove', 'ui.toggle': 'menuMove', 'ui.tab': 'menuMove', 'ui.purchase': 'purchase', 'sfx.fireball': 'bow', 'sfx.shulkerShot': 'bow', 'sfx.enchant': 'enchantPick', 'sfx.enchantOffer': 'enchantPick' };
+  // MY-125 (A19): the three loudest menu files, about 5 dB down.
+  const LEVEL = { 'ui.confirm': 0.56, 'ui.pause': 0.56, 'ui.toggle': 0.56 };
+  const BACK = ['controls>home_base', 'arenas>home_base', 'home_base>gameover', 'home_base>victory', 'upgrades>pause', 'controls>pause', 'leave_confirm>pause'];
   const mobKind = (game, d) => { const m = game && game.mobs && game.mobs.find((q) => q.id === d.id); return (m && m.kind) || d.type || null; };
   // Every audio key an event plays, as [key, rate] pairs.
   function route(type, d = {}, game = null) {
@@ -157,15 +160,15 @@
     const warn = opts.warn || ((m) => { try { console.warn(m); } catch (e) { /* none */ } });
     const rand = opts.random || Math.random;
     const s = { ctx: null, master: null, sfxGain: null, musicGain: null, muted: !!opts.muted, started: false, voices: [], last: {}, log: [], noise: null,
-      volume: { music: 70, sfx: 100 }, manifest: null, manifestState: 'idle', raw: {}, buffers: {}, failed: {}, music: null, track: null, want: null };
+      away: false, volume: { music: 70, sfx: 100 }, manifest: null, manifestState: 'idle', raw: {}, buffers: {}, failed: {}, music: null, track: null, want: null };
     const gainOf = (k) => s.volume[k] / 100;
     s.start = () => {
-      if (s.started) { if (s.ctx && s.ctx.state === 'suspended' && s.ctx.resume) s.ctx.resume().catch(() => {}); return; }
+      if (s.started) { if (!s.away && s.ctx && s.ctx.state === 'suspended' && s.ctx.resume) s.ctx.resume().catch(() => {}); return; }
       s.started = true;
       try { s.ctx = makeCtx(); } catch (e) { s.ctx = null; }
       if (!s.ctx) return;
       s.master = s.ctx.createGain();
-      s.master.gain.value = s.muted ? 0 : 0.35;
+      s.master.gain.value = level();
       s.master.connect(s.ctx.destination);
       s.sfxGain = s.ctx.createGain(); s.sfxGain.gain.value = gainOf('sfx'); s.sfxGain.connect(s.master);
       s.musicGain = s.ctx.createGain(); s.musicGain.gain.value = gainOf('music') * 2; s.musicGain.connect(s.master);
@@ -174,13 +177,35 @@
       const ch = s.noise.getChannelData(0);
       let seed = 0x1234567;
       for (let i = 0; i < len; i++) { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; ch[i] = seed / 2147483648 - 1; }
-      if (s.ctx.state === 'suspended' && s.ctx.resume) s.ctx.resume().catch(() => {});
+      if (s.away) hold('suspend');
+      else if (s.ctx.state === 'suspended' && s.ctx.resume) s.ctx.resume().catch(() => {});
       for (const k of Object.keys(s.raw)) decode(k);
     };
+    function level() { return s.muted || s.away ? 0 : 0.35; }
+    function hold(how) {
+      if (!s.ctx || !s.ctx[how]) return;
+      try { const p = s.ctx[how](); if (p && p.catch) p.catch(() => {}); } catch (e) { /* closed */ }
+    }
     s.setMuted = (m) => {
       s.muted = !!m;
-      if (s.master) s.master.gain.value = s.muted ? 0 : 0.35;
+      if (s.master) s.master.gain.value = level();
     };
+    // MY-124: silence while the tab or window is away. resume is always asked for, since a suspend may still be pending.
+    s.setAway = (on) => {
+      on = !!on;
+      if (on === s.away) return;
+      s.away = on;
+      if (s.master) s.master.gain.value = level();
+      if (on) hold('suspend'); else if (s.ctx && s.ctx.suspend) hold('resume');
+    };
+    s.listen = (win, doc) => {
+      const shown = () => !doc.hidden;
+      win.addEventListener('blur', () => s.setAway(true));
+      win.addEventListener('focus', () => { if (shown()) s.setAway(false); });
+      doc.addEventListener('visibilitychange', () => { if (!shown()) s.setAway(true); else if (doc.hasFocus()) s.setAway(false); });
+    };
+    // Any key or press on a visible page ends the away state, then starts audio.
+    s.wake = (doc) => { if (!doc || !doc.hidden) s.setAway(false); s.start(); };
     s.setVolume = (v) => {
       for (const k of ['music', 'sfx']) if (v && Number.isFinite(v[k])) s.volume[k] = Math.max(0, Math.min(100, v[k]));
       if (s.sfxGain) s.sfxGain.gain.value = gainOf('sfx');
@@ -225,7 +250,7 @@
     s.play = (name, rate = 1) => {
       const key = name, file = s.buffers[key], synth = SOUNDS[name] ? name : synthOf(name);
       const logName = synth || key;
-      if ((!file && !synth) || !s.started || s.muted) return false;
+      if ((!file && !synth) || !s.started || s.muted || s.away) return false;
       const t = now();
       s.voices = s.voices.filter((v) => v > t);
       if (s.voices.length >= MAX_VOICES) return false;
@@ -235,7 +260,7 @@
       s.voices.push(t + (file ? file.duration / r : duration(synth)) * 1000);
       s.log.push({ name: logName, key: key.includes('.') ? key : null, src: file ? 'file' : 'synth', t: Math.round(t) });
       if (s.log.length > 200) s.log.shift();
-      if (s.ctx) { if (file) playBuffer(file, r, s.sfxGain, (s.manifest.files[key] || {}).volume); else synth && synthNote(synth); }
+      if (s.ctx) { if (file) { const vol = (s.manifest.files[key] || {}).volume; playBuffer(file, r, s.sfxGain, LEVEL[key] ? (vol === undefined ? 1 : vol) * LEVEL[key] : vol); } else synth && synthNote(synth); }
       return true;
     };
     function playBuffer(buf, rate, out, vol, loop) {
@@ -296,6 +321,7 @@
     s.jingle = (key) => { s.want = null; s.track = key; if (s.ctx) stopMusic(); return s.play(key); };
     s.event = (type, d, game) => {
       if (type === 'gameOver') { s.jingle('music.gameOver'); return; }
+      if (type === 'enchantOffer') return; // the app sounds it when the pick opens
       for (const [k, r] of route(type, d, game)) s.play(k, r);
     };
     s.ui = (name) => { const k = UI[name] || name; if (k === 'music.victory') s.jingle(k); else s.play(k); };
@@ -304,7 +330,10 @@
     s.follow = (app) => {
       const scr = app && app.screen, prev = s.lastScreen;
       s.lastScreen = scr;
-      if (prev && scr !== prev && prev !== 'playing') s.play(scr === 'pause' ? 'ui.pause' : scr === 'title' ? 'ui.back' : scr === 'playing' && prev === 'pause' ? 'ui.back' : 'ui.confirm');
+      if (prev && scr !== prev && prev !== 'playing' && scr !== 'enchant' && prev !== 'enchant') {
+        const back = scr === 'title' || BACK.includes(prev + '>' + scr) || (prev === 'reset_confirm' && scr === 'home_base' && app.settings) || (scr === 'playing' && prev === 'pause');
+        s.play(back ? 'ui.back' : scr === 'pause' ? 'ui.pause' : 'ui.confirm');
+      }
       else if (prev === 'playing' && scr === 'pause') s.play('ui.pause');
       s.watch(app);
       s.setMusic(musicFor(app));
@@ -320,11 +349,24 @@
       const w = s.watched, n = notes ? notes.length : 0;
       s.watched = { medals, adv, end, notes, n };
       if (!w) return;
-      if (medals > w.medals) s.play('ui.medal');
-      if (adv > w.adv || (end && end !== w.end && end.unlocks && end.unlocks.length)) s.play('ui.notice');
-      if (notes && notes === w.notes && n > w.n && notes.slice(w.n).some((t) => UNLOCK_TEXT.test(String(t)))) s.play('ui.notice');
+      let medal = medals > w.medals, news = adv > w.adv || !!(end && end !== w.end && end.unlocks && end.unlocks.length);
+      // MY-125 (A17): Victory sounds its preview once; banking the same run sounds only what is new.
+      const real = !!(end && end.key && end.unlocks && M.Progression);
+      if (real && app.screen === 'victory' && app.finished === false && end !== w.end) {
+        s.shown = { g, ids: end.unlocks.map((u) => u.id), adv: (end.advancements || []).slice() };
+        if (s.shown.ids.some((id) => M.Progression.MEDALS.includes(id))) medal = true;
+      } else if (s.shown && s.shown.g && s.shown.g.run && s.shown.g.run.banked) {
+        // Read from the run itself: Quit and Restart leave it in the same step.
+        const got = s.shown.g.run.banked, fresh = got.unlocks.map((u) => u.id).filter((id) => !s.shown.ids.includes(id));
+        medal = medal && fresh.some((id) => M.Progression.MEDALS.includes(id));
+        news = fresh.length > 0 || (adv > w.adv && (got.advancements || []).some((a) => !s.shown.adv.includes(a)));
+        s.shown = null;
+      } else if (s.shown && s.shown.g !== g) s.shown = null;
+      if (medal) s.play('ui.medal');
+      if (news) s.play('ui.notice');
+      if (notes && notes === w.notes && n > w.n && notes.slice(w.n).some((t) => UNLOCK_TEXT.test(String(t)) && !String(t).startsWith('NEW WEAPON DROPPED'))) s.play('ui.notice');
     };
-    s.snapshot = () => ({ started: s.started, muted: s.muted, output: s.output(), voices: s.voices.filter((v) => v > now()).length, volume: Object.assign({}, s.volume),
+    s.snapshot = () => ({ started: s.started, muted: s.muted, away: s.away, output: s.output(), voices: s.voices.filter((v) => v > now()).length, volume: Object.assign({}, s.volume),
       manifest: s.manifestState, loaded: Object.keys(s.buffers).sort(), failed: Object.keys(s.failed).sort(), track: s.track, music: !!s.music, log: s.log.map((e) => Object.assign({}, e)) });
     return s;
   }

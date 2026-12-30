@@ -1739,10 +1739,9 @@
         const logo = piece('logo');
         const top = M.UI.titleTop(layout, app);
         g2.drawImage(logo, cx - Math.floor(logo.width / 2), top);
-        const end = top + 64 + 150 + Math.max(0, app.items().length - 4) * 30;
+        const end = top + 64 + 30 + 30 * app.items().length;
         panel(cx - 110, top + 64, cx + 109, end);
         menu(app, cx);
-        outlined(M.Fx.BUTTON.hint, cx, end + M.Fx.BUTTON.hintGap, 'ps', 8, CREAM, 'center');
       } else if (app.screen === 'arenas') {
         drawArenaSelect(app);
       } else if (app.screen === 'controls') {

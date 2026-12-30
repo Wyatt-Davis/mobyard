@@ -233,7 +233,6 @@
           ...(app.hasHome() ? [{ id: 'home_base', label: 'HOME BASE' }] : []),
           { id: 'controls', label: 'CONTROLS' },
           { id: 'sound', label: 'SOUND ' + (app.save.muted ? 'OFF' : 'ON'), toggle: true },
-          { id: 'fullscreen', label: 'FULLSCREEN ' + (app.fullscreen ? 'ON' : 'OFF'), toggle: true },
         ];
         case 'controls': return [{ id: 'back', label: 'BACK' }];
         case 'upgrades': {
@@ -382,8 +381,8 @@
       app.sel = t.index; moved();
       if (t.kind === 'arrow') { const it = app.items()[t.index]; if (!it || !it.pick) return false; browse(it.pick, t.dir); }
       else if (t.kind === 'vol_down' || t.kind === 'vol_up') { const it = app.items()[t.index]; if (!it || !it.volume) return false; app.setVolume(it.volume, t.kind === 'vol_up' ? 1 : -1); }
-      else if (t.kind === 'arena') { app.choice.arena = t.id; app.sound('menuMove'); hazardLine(); }
-      else if (t.kind === 'difficulty') { app.choice.difficulty = okDiff(t.id); app.sound('menuMove'); }
+      else if (t.kind === 'arena') { if (app.choice.arena !== t.id) app.sound('menuMove'); app.choice.arena = t.id; hazardLine(); }
+      else if (t.kind === 'difficulty') { const d = okDiff(t.id); if (app.choice.difficulty !== d) app.sound('toggle'); app.choice.difficulty = d; }
       else if (t.kind === 'curse') { app.curse = t.id; toggleCurse(); }
       else if (t.kind === 'item' && app.screen === 'home_base' && !app.settings && inWear() && t.id.startsWith('pick_')) browse(t.id.slice(5), 1); // MY-118
       else if (t.kind === 'item') activate(t.id, null);
@@ -427,7 +426,7 @@
       v[k] = n;
       persist(); if (opts.onVolume) opts.onVolume(Object.assign({}, v)); app.sound('toggle');
     };
-    app.toggleMute = () => { app.save.muted = !app.save.muted; persist(); if (opts.onMute) opts.onMute(app.save.muted); };
+    app.toggleMute = () => { app.save.muted = !app.save.muted; persist(); if (opts.onMute) opts.onMute(app.save.muted); if (!app.save.muted) app.sound('toggle'); };
     app.start = (arena = app.choice.arena, difficulty = app.choice.difficulty) => {
       if (!app.isOpen(okArena(arena))) { app.sound('deny'); return false; }
       app.choice = { arena: okArena(arena), difficulty: okDiff(difficulty) };
@@ -479,14 +478,14 @@
       const next = opts[(opts.indexOf(cur) + dir + opts.length) % opts.length];
       app.peek = null; lookItem = next;
       if (next && !CO.canEquip(app.save, next)) { app.peek = { slot, id: next }; app.sound('menuMove'); return; }
-      if (next === worn) { app.sound('menuMove'); return; }
+      if (next === worn) { if (next !== cur) app.sound('menuMove'); return; }
       CO.toggle(app.save, next || worn); persist(); app.sound('toggle');
     }
     // Focus stays on a chip, tab or footer button; from a row it moves to the new list's first row.
     function changeChip(fn) {
       const it = app.items()[app.sel];
       if (!fn(app.filterList())) return;
-      app.sound('menuMove'); app.flash = null; app.buyPress = null; app.peek = null; app.shake = null; app.sparks = null;
+      app.sound('tab'); app.flash = null; app.buyPress = null; app.peek = null; app.shake = null; app.sparks = null;
       const chip = app.filterList().chip;
       if (app.tab === 'journal') { app.section = chip; app.journalReveal = chip !== 'advancements' && reveal(chip); }
       if (app.tab === 'loadout') { app.lsection = chip; app.loadoutReveal = reveal(chip); lookKind = null; lookItem = null; }
@@ -496,7 +495,7 @@
     }
     // MY-77: the wheel scrolls the open list and keeps focus on a visible row.
     app.wheel = (n) => {
-      if (app.unlockList) return !!n && scrollList(n);
+      if (app.unlockList) { const ok = !!n && scrollList(n); if (ok) app.sound('menuMove'); return ok; }
       if (app.screen !== 'home_base' || app.settings || app.playPress || !n) return false;
       app.laterHint = false;
       const f = app.filterList();
@@ -508,6 +507,7 @@
         moved();
       }
       app.hover = null;
+      app.sound('menuMove');
       return true;
     };
     // MY-71: Beacon and Enchant open on the first row that can be bought.
@@ -581,7 +581,8 @@
       hazardLine();
     }
     function toggleCurse() {
-      if (app.hasCurses() && PR.toggleCurse(app.save, app.curse)) { persist(); app.sound('toggle'); }
+      if (!app.hasCurses()) return;
+      if (PR.toggleCurse(app.save, app.curse)) { persist(); app.sound('toggle'); } else app.sound('deny');
     }
     function openHome() {
       if (app.screen === 'victory' && !app.finished) { endRun(true); app.finished = true; }
@@ -601,7 +602,7 @@
     function openPick() {
       app.pickTicks = 0;
       app.pickReveal = reveal('enchants');
-      app.sound('enchantPick');
+      app.sound('sfx.enchantOffer');
       go('enchant');
     }
     function closeHome() {
@@ -618,7 +619,7 @@
     }
     // MY-70: the gear menu.
     function openSettings(id) { app.settings = true; go('home_base'); app.sel = indexOf(id || 'sound'); }
-    function closeSettings() { app.settings = false; go('home_base'); app.sel = indexOf('settings'); }
+    function closeSettings() { app.sound('ui.back'); app.settings = false; go('home_base'); app.sel = indexOf('settings'); }
     app.pause = () => { if (app.screen === 'playing') { go('pause'); return true; } return false; };
     app.resume = () => { if (app.screen === 'pause') go('playing'); };
     const toPause = (id) => { go('pause'); app.sel = indexOf(id); };
@@ -640,7 +641,7 @@
           if (!app.items().some((i) => i.id === id)) return;
           if (id === 'controls') { go('controls'); return; }
         } else if (id === 'play') { app.playPress = PRESS_TICKS; app.sel = indexOf('play'); return; }
-        else if (id === 'settings') { openSettings(); return; }
+        else if (id === 'settings') { app.sound('ui.confirm'); openSettings(); return; }
         else if (id === 'reset_progress') return;
         const was = app.tab + ':' + app.view;
         run(id, code);
@@ -652,7 +653,7 @@
     }
     function run(id, code, plain) {
       if (app.screen === 'enchant') {
-        if (M.Variety.pick(app.game(), id)) { app.pickReveal = false; go('playing'); }
+        if (M.Variety.pick(app.game(), id)) { app.sound('enchantPick'); app.pickReveal = false; go('playing'); }
         return;
       }
       if (app.screen === 'home_base' && inWear()) {
@@ -665,7 +666,7 @@
         if (c) {
           const l = PR.loadoutOf(app.save), v = c.slot ? PR.variantIn(c.slot) : null;
           if (c.slot ? (l.variants.includes(v) ? c.choice === v : c.choice !== v) : l.hero === c.choice) return; // MY-110: already equipped
-          if (PR.equip(app.save, c.choice, c.slot)) { persist(); app.sound('menuMove'); } else deny(id);
+          if (PR.equip(app.save, c.choice, c.slot)) { persist(); app.sound('toggle'); } else deny(id);
           return;
         }
       }
@@ -689,13 +690,13 @@
         case 'home_base': openHome(); break;
         case 'beacon': case 'enchant': {
           const next = id === 'enchant' && app.table ? 'table' : 'beacon';
-          if (app.tab !== 'beacon' || app.view !== next) app.sound('menuMove');
+          if (app.tab !== 'beacon' || app.view !== next) app.sound('tab');
           app.tab = 'beacon'; app.view = next; app.journalReveal = false; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.sel = defaultRow(); break;
         }
         case 'loadout':
           if (app.tab !== 'loadout') { app.tab = 'loadout'; app.journalReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.loadoutList.reset(); app.lsection = 'loadout'; app.peek = null; lookKind = null; lookItem = null;
             if (app.trades && !PR.hasLoadout(app.save)) { app.lsection = 'cosmetics'; app.loadoutList.select('cosmetics'); }
-            app.loadoutReveal = reveal(app.lsection); app.sound('menuMove'); }
+            app.loadoutReveal = reveal(app.lsection); app.sound('tab'); }
           app.sel = firstRow(); app.loadoutList.reveal(0);
           if (inWear() && !PR.hasLoadout(app.save)) {
             const i = app.items().findIndex((x) => x.entry && (x.pick ? pickIds(x.pick) : [x.cosmetic]).some((c) => CO.canEquip(app.save, c)));
@@ -718,7 +719,7 @@
         }
         case 'reset_beacon': {
           const back = PR.resetBeacon(app.save);
-          if (back > 0) { persist(); app.sound('menuMove'); app.flash = null; app.floatBalance(back); app.sel = firstRow(); armed = new Set(SHOPS); clearBadge(app.activeTab()); }
+          if (back > 0) { persist(); app.sound('purchase'); app.flash = null; app.floatBalance(back); app.sel = firstRow(); armed = new Set(SHOPS); clearBadge(app.activeTab()); }
           break;
         }
         case 'reset_progress': go('reset_confirm'); break;
@@ -742,12 +743,12 @@
           if (g.variety && g.variety.offer) { if (code) app.blocked.add(code); openPick(); } else go('playing');
           break;
         }
-        case 'finish': endRun(true); app.finished = true; go('victory'); break;
+        case 'finish': app.sound('ui.confirm'); endRun(true); app.finished = true; go('victory'); break;
         case 'controls': { const from = app.screen === 'pause' ? 'pause' : null; go('controls'); app.controlsFrom = from; break; }
         case 'upgrades': go('upgrades'); app.sel = indexOf('back'); break;
         case 'back': if (app.screen === 'arenas') leaveArenas(); else if (app.screen === 'controls' && app.settings) openSettings('controls'); else if (app.screen === 'controls' && app.controlsFrom) toPause('controls'); else if (app.screen === 'upgrades') toPause('upgrades'); else if (app.screen === 'home_base') closeHome(); else { const from = app.screen; go('title', 0); if (from !== 'arenas') app.sel = indexOf('controls'); } break;
         case 'sound': app.toggleMute(); break;
-        case 'fullscreen': app.onFullscreen(); break;
+        case 'fullscreen': app.sound('toggle'); app.onFullscreen(); break;
         case 'resume': app.resume(); break;
         case 'title': app.toTitle(); break;
       }
@@ -878,7 +879,7 @@
             else if (cur === 'difficulty') app.choice.difficulty = step(app.difficulties(), app.choice.difficulty, lr);
             else if (cur === 'curses') app.curse = step(PR.CURSES, app.curse, lr);
             else app.sel = indexOf(cur === 'start' ? 'back' : 'start');
-            app.sound('menuMove');
+            app.sound(cur === 'difficulty' ? 'toggle' : 'menuMove');
           } else if (M.Input.CONFIRM.has(k)) {
             if (cur === 'curses') toggleCurse();
             else if (app.sel < startAt) { app.sel++; app.sound('menuMove'); }
@@ -948,8 +949,8 @@
           app.sound('menuMove');
           continue;
         }
-        if (act === 'up' || (row && act === 'left')) { app.sel = (app.sel - 1 + items.length) % items.length; app.sound('menuMove'); }
-        else if (act === 'down' || (row && act === 'right')) { app.sel = (app.sel + 1) % items.length; app.sound('menuMove'); }
+        if (act === 'up' || (row && act === 'left')) { app.sel = (app.sel - 1 + items.length) % items.length; if (items.length > 1) app.sound('menuMove'); }
+        else if (act === 'down' || (row && act === 'right')) { app.sel = (app.sel + 1) % items.length; if (items.length > 1) app.sound('menuMove'); }
         else if ((act === 'left' || act === 'right') && items[app.sel].volume) app.setVolume(items[app.sel].volume, act === 'left' ? -1 : 1);
         else if ((act === 'left' || act === 'right') && items[app.sel].toggle) activate(items[app.sel].id);
         else if (M.Input.CONFIRM.has(k)) { activate(items[app.sel].id, held.has(k) ? k : null); break; }

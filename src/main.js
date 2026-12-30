@@ -52,8 +52,9 @@
   }
   function pauseNow() { input.clear(); if (app) app.pause(); }
 
+  sound.listen(window, document);
   window.addEventListener('keydown', (e) => {
-    sound.start();
+    sound.wake(document);
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const act = M.Input.KEYMAP[e.code];
     if (!act && !(M.Input.MENU_KEYS.has(e.code) && app && app.screen === 'home_base')) return;
@@ -61,21 +62,21 @@
     if (e.repeat) return;
     // Fullscreen needs the key event's user gesture.
     if (act === 'fullscreen') { toggleFullscreen(); return; }
-    if (app && (app.screen === 'title' || (app.screen === 'home_base' && app.settings))) {
+    if (app && app.screen === 'home_base' && app.settings) {
       const it = app.items()[app.sel];
-      if (it && it.id === 'fullscreen' && (M.Input.CONFIRM.has(e.code) || act === 'left' || act === 'right')) { toggleFullscreen(); return; }
+      if (it && it.id === 'fullscreen' && (M.Input.CONFIRM.has(e.code) || act === 'left' || act === 'right')) { app.sound('toggle'); toggleFullscreen(); return; }
     }
     input.keyDown(e.code);
   });
   window.addEventListener('keyup', (e) => { if (input.keyUp(e.code)) e.preventDefault(); });
-  window.addEventListener('pointerdown', () => sound.start());
+  window.addEventListener('pointerdown', () => sound.wake(document));
   // MY8 mouse wheel: down = next, up = previous, one slot per notch; only during play.
   const wheel = M.Weapons.createWheel(), listWheel = M.FilterList.createWheel();
   window.addEventListener('wheel', (e) => {
     if (app && (app.screen === 'gameover' || app.screen === 'victory')) { e.preventDefault(); wheel.reset(); app.wheel(listWheel(e.deltaY, e.deltaMode)); return; }
     if (app && (app.screen === 'home_base' || app.screen === 'reset_confirm')) {
       e.preventDefault(); wheel.reset();
-      if (app.wheel(listWheel(e.deltaY, e.deltaMode))) app.hoverAt(target(e));
+      if (app.wheel(listWheel(e.deltaY, e.deltaMode))) { const on = app.onSound; app.onSound = null; app.hoverAt(target(e)); app.onSound = on; }
       return;
     }
     const g = app && app.game();

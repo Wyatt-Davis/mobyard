@@ -650,7 +650,7 @@
     return { levels_done: S.reduce((n, w) => n + C.level(C.kills(save.stats, w)), 0), levels_total: S.length * P.mastery.kills.length,
       seen: C.seen(save.stats), mobs: P.bestiary.mobs, owned: (save.cosmetics || []).length, total: C.IDS.length };
   }
-  const titleTop = (L, app) => Math.floor(L.viewH / 2) - (app && app.items && app.items().length > 4 ? 135 : 120);
+  const titleTop = (L, app) => Math.floor(L.viewH / 2) - (60 + 15 * (app && app.items ? app.items().length : 4));
   function menuTop(screen, L, app) {
     const cy = Math.floor(L.viewH / 2);
     if (screen === 'gameover' && app && app.runEnd) { const o = gameOverLayout(app, L); return o.y + o.buttons; }
