@@ -959,7 +959,6 @@
       }
       text(v + '%', r.x + V.pct, r.y + 9, 'skb', 8, color, 'right');
     }
-    const CONTROLS = M.UI.CONTROLS;
 
     function drawArenaSelect(app) {
       const AS = M.UI.arenaSelect(art, app), ox = layout.arenaX, oy = layout.arenaY;
@@ -1018,8 +1017,14 @@
             g2.fillRect(ox + e.x - 2, oy + e.y - 2, e.w + 4, 2); g2.fillRect(ox + e.x - 2, oy + e.y + e.h, e.w + 4, 2);
             g2.fillRect(ox + e.x - 2, oy + e.y, 2, e.h); g2.fillRect(ox + e.x + e.w, oy + e.y, 2, e.h);
           }
-          glyph(e.id === 'back' && app.arenaFrom === 'home_base' ? 'HOME BASE' : e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
+          glyph(e.id === 'back' && app.arenaFrom === 'home_base' ? 'HOME BASE' : off ? 'LOCKED' : e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
         }
+      }
+      const info = M.UI.arenaInfo(app);
+      if (info) {
+        const a = text(info.title, ox + info.x, oy + info.y1, 'skb', 8, info.color, 'right');
+        const b = text(info.goal, ox + info.x, oy + info.y2, 'skb', 8, LK.body, 'right');
+        if (info.icon) g2.drawImage(images[info.icon.file], ox + info.x - Math.max(a.w, b.w) - M.UI.INFO.gap - info.icon.w, oy + info.icon.y);
       }
       if (app.pearlReveal) {
         const R = M.UI.PEARL_REVEAL, ic = art.pearl_a23.unlock_icon.small;
@@ -1474,8 +1479,9 @@
       for (const e of A19.pick.layout.elements) {
         if (e.type === 'image') g2.drawImage(p19(e.piece), ox + e.x, oy + e.y);
         else if (e.type === 'text') {
-          if ((e.id === 'reveal' && !app.pickReveal) || (e.id === 'hint' && app.pickReveal)) continue;
-          glyph(e.text, ox + e.x, oy + e.y, e);
+          if (e.id === 'reveal' && !app.pickReveal) continue;
+          const P = M.UI.PICK, y = !app.pickReveal ? e.y : e.id === 'reveal' ? P.revealY : e.id === 'hint' ? P.hintY : e.y;
+          glyph(e.id === 'hint' ? P.hint : e.text, ox + e.x, oy + y, e);
         } else if (e.type === 'enchant_card' && offer[e.index]) {
           const id = offer[e.index], C = A19.enchantments[id], st = A19.pick.card_states[app.sel === e.index ? 'selected' : 'normal'];
           g2.drawImage(p19(st.piece), ox + e.x, oy + e.y);
@@ -1520,7 +1526,7 @@
       } else if (app.screen === 'controls') {
         const b = box(440, 270);
         text('CONTROLS', cx, b.y + 16, 'ps', 16, GOLD, 'center');
-        const rows = M.UI.controls(app), step = rows.length > CONTROLS.length ? 15 : 17;
+        const rows = M.UI.controls(app), step = M.UI.controlsStep(rows.length);
         rows.forEach(([k, v], i) => {
           text(k, b.x + 20, b.y + 46 + i * step, 'skb', 8, GOLD);
           text(v, b.x + 420, b.y + 46 + i * step, 'skb', 8, CREAM, 'right');

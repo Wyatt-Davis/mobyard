@@ -353,12 +353,12 @@
   // Open stations plus LATER ones, in draw order.
   const yardStations = (app) => { const tabs = tabsOf(app), later = laterOf(app); return allStations().filter((s) => tabs.includes(s.id) || later.includes(s.id)).map((s) => (tabs.includes(s.id) ? s : s.later)); };
   const stationFrame = (p, now) => (p.frames > 1 ? Math.floor(now / p.ms) % p.frames : 0);
-  // MY-73: shared balance float, rising from just under the balance.
+  // MY-73: shared balance float, rising beside the balance, clear of the tabs.
   function balanceFloat(f, bal) {
     if (!f) return null;
     const p = Math.min(1, f.age / f.ticks);
     return { text: (f.amount < 0 ? '-' : '+') + Math.abs(f.amount), color: f.amount < 0 ? '#ffc4b0' : '#aaf0a0',
-      right: bal.x + bal.w - 10, y: Math.round(bal.y + bal.h + 3 - 10 * p), alpha: p < 0.7 ? 1 : Math.max(0, (1 - p) / 0.3) };
+      right: bal.x - 10, y: Math.round(bal.y + 16 - 10 * p), alpha: p < 0.7 ? 1 : Math.max(0, (1 - p) / 0.3) };
   }
   const flashAlpha = (f, id) => (f && f.id === id ? 0.4 * (1 - f.age / f.ticks) : 0);
   const sectionKeys = (list) => list.map((e) => (e.text === 'Q / E CHANGES SECTION' ? Object.assign({}, e, { text: 'Z / C CHANGES SECTION' }) : e));
@@ -599,7 +599,13 @@
     ['MENUS', 'ARROWS / WASD, ENTER / SPACE, ESC'], ['MOUSE', 'HOVER / LEFT CLICK'],
   ];
 
-  const controls = (app) => (app && app.hasPearl && app.hasPearl() ? CONTROLS.slice(0, 5).concat([['ENDER PEARL', 'K / C']], CONTROLS.slice(5)) : CONTROLS);
+  const HOME_CONTROLS = [['HOME BASE PLAY', 'P'], ['HOME BASE TABS', 'Q / E']];
+  const controls = (app) => {
+    const rows = app && app.hasPearl && app.hasPearl() ? CONTROLS.slice(0, 5).concat([['ENDER PEARL', 'K / C']], CONTROLS.slice(5)) : CONTROLS;
+    return app && app.tabs && app.tabs().length ? rows.concat(HOME_CONTROLS) : rows;
+  };
+  // Rows sit between y 46 and the BACK button at y 226.
+  const controlsStep = (n) => (n <= CONTROLS.length ? 17 : n <= 12 ? 15 : 13);
 
   const challengeViews = {};
   function arenaSelect(art, app) {
@@ -628,8 +634,34 @@
       effectColor: !F ? C.effect.idle_color : F.base === 'disabled' ? C.effect.disabled_color : C.effect.color };
   }
   const PEARL_REVEAL = { iconX: 32, iconY: 24, x: 46, y: 26 };
+  // MY-88: enchant pick footer and the Arena select info spot.
+  const PICK = { hint: 'ARROWS + ENTER, OR CLICK A CARD', revealY: 287, hintY: 298 };
+  const INFO = { right: 608, y1: 23, y2: 33, max: 180, gap: 4 };
+  const LOCK_IN = { nether: 'IN OVERWORLD', end: 'IN THE NETHER' };
+  function lockReason(arena) {
+    const need = M.TUNING.progression.path[arena];
+    if (!need) return '';
+    return need.boss ? 'DEFEAT THE ' + String(need.boss).toUpperCase() : 'REACH WAVE ' + need.wave + ' ' + (LOCK_IN[arena] || '');
+  }
+  function arenaInfo(app) {
+    const AS = arenaSelect(M.ART, app);
+    if (!M.FEATURES.progression1 || !AS.medal_states) return null;
+    const { arena, difficulty } = app.choice, at = { x: INFO.right, y1: INFO.y1, y2: INFO.y2 };
+    if (app.isOpen && !app.isOpen(arena)) return Object.assign(at, { locked: true, title: 'LOCKED', color: SALMON, goal: lockReason(arena).trim(), icon: null });
+    const names = M.Progression.MEDALS, T = M.TUNING.progression.medals, rank = app.medalFor ? app.medalFor(arena, difficulty) : 0;
+    const up = (i) => names[i].toUpperCase();
+    const title = rank > 0 ? up(rank - 1) + ' MEDAL' : 'NO MEDAL YET';
+    const goal = rank >= names.length ? 'ALL MEDALS EARNED' : up(rank) + ': ' + (names[rank] === 'silver' ? 'CLEAR' : 'REACH') + ' WAVE ' + T[names[rank]].wave;
+    let icon = null;
+    if (rank > 0) {
+      const p = AS.pieces[AS.medal_states[names[rank - 1]]];
+      // Left of both lines, so the 12 px icon never touches line 2.
+      icon = { file: p.file, x: INFO.right - Math.max(silkWidth(title), silkWidth(goal)) - INFO.gap - p.frame_size.w, y: INFO.y1 + 2, w: p.frame_size.w, h: p.frame_size.h };
+    }
+    return Object.assign(at, { locked: false, title, color: CREAM, goal, icon });
+  }
   // MY-81: the in-run upgrades screen.
   const COMBO = { title: 'COMBO UNLOCKS', titleY: 60, subY: 82, gap: 16, subs: ['REACH THE xN COMBO IN A RUN TO UNLOCK EACH ONE', 'CHAIN KILLS TO RAISE YOUR COMBO'] };
-  M.UI = { COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  M.UI = { PICK, INFO, arenaInfo, controlsStep, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();

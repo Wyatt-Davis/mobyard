@@ -11,7 +11,8 @@
   const HINTS = Object.freeze({ beacon: 'BEACON POWERS HELP IN EVERY RUN', table: 'TABLE ENCHANTS JOIN YOUR PICKS FOR GOOD', loadout: 'CHOOSE WHO AND WHAT YOU BRING',
     trades: 'FILTERS: CLICK, UP/DOWN + ENTER, OR Z/C', journal: 'FINISH GOALS IN RUNS TO EARN REWARDS', play: 'READY? PICK AN ARENA NEXT',
     later: 'OPENS WITH A NEW HERO, WEAPON OR LOOK', filters: 'FILTERS: CLICK, UP/DOWN + ENTER, OR Z/C',
-    looks: 'LEFT / RIGHT OR CLICK ARROWS TO CHANGE', place: 'ENTER OR CLICK TO PLACE OR REMOVE' });
+    looks: 'LEFT / RIGHT OR CLICK ARROWS TO CHANGE', place: 'ENTER OR CLICK TO PLACE OR REMOVE',
+    tabs: 'LEFT / RIGHT + ENTER, OR Q / E FOR TABS', earn: 'EARN EMERALDS IN RUNS TO BUY POWERS' });
   // First-visit lines of the Journal and Loadout views, shown in the footer hint's place.
   const REVEALS = Object.freeze({ advancements: 'FINISH GOALS IN YOUR RUNS TO EARN REWARDS', mastery: 'WEAPON KILLS UNLOCK SKINS AND EMERALDS', bestiary: 'DEFEAT MOBS TO FILL THE BESTIARY',
     loadout: 'CHOOSE A HERO AND WEAPONS FOR YOUR NEXT RUN', cosmetics: 'CHOOSE COSMETICS FOR YOUR HERO AND YARD' });
@@ -52,7 +53,7 @@
     const own = save.cosmetics || [], all = pickIds(slot);
     return [null].concat(all.filter((id) => own.includes(id)), all.filter((id) => !own.includes(id)));
   }
-  const entryKind = (e) => (e.startsWith('pick:') ? M.Cosmetics.ITEMS[pickIds(e.slice(5))[0]].kind : M.Cosmetics.ITEMS[e].kind);
+  const pickKind = (slot) => M.Cosmetics.ITEMS[pickIds(slot)[0]].kind;
   // One wheel event of a mouse notch moves one row; small trackpad deltas add up.
   function createListWheel() {
     let acc = 0;
@@ -140,7 +141,7 @@
     app.filterList = () => (inTrades() ? app.tradeList : app.journal && app.tab === 'journal' ? app.journalList : app.trades && app.tab === 'loadout' ? app.loadoutList : null);
     const hasChips = () => !!app.filterList() && (app.trades || inTrades());
     // A locked look being previewed: { slot, id }.
-    app.peek = null; let lookKind = 'armor', dwell = null;
+    app.peek = null; let lookKind = null; // MY-91: category of the last picker changed or browsed
     app.peekOn = (slot) => { const it = app.peek && app.peek.slot === slot && app.screen === 'home_base' && !app.settings ? app.items()[app.sel] : null; return it && it.pick === slot ? app.peek.id : null; };
     // MY-76: badges live in memory only. armed tabs may show an affordable badge; fresh tabs hold something new.
     const SHOPS = ['beacon', 'enchant', 'trades'];
@@ -204,7 +205,7 @@
         case 'arenas': return [
           { id: 'arena', label: app.choice.arena }, { id: 'difficulty', label: app.choice.difficulty },
           ...(app.hasCurses() ? [{ id: 'curses', label: app.curse }] : []),
-          { id: 'start', label: 'START' }, { id: 'back', label: app.arenaFrom === 'home_base' ? 'HOME BASE' : 'BACK' },
+          { id: 'start', label: app.isOpen(app.choice.arena) ? 'START' : 'LOCKED' }, { id: 'back', label: app.arenaFrom === 'home_base' ? 'HOME BASE' : 'BACK' },
         ];
         case 'pause': return [
           { id: 'resume', label: 'RESUME' }, { id: 'restart', label: 'RESTART' }, { id: 'upgrades', label: 'COMBO UNLOCKS' },
@@ -270,9 +271,11 @@
       if (app.laterHint && it) return HINTS.later;
       if (app.playPress || (it && it.id === 'play')) return HINTS.play;
       const key = app.tab === 'beacon' && app.table && app.view === 'table' ? 'table' : app.tab;
-      if (key === 'journal') return app.journalReveal ? REVEALS[app.section] : app.trades ? HINTS.filters : HINTS.journal;
-      if (key === 'loadout') return app.loadoutReveal ? REVEALS[app.lsection] || REVEALS.loadout : inWear() ? (it && it.cosmetic ? HINTS.place : HINTS.looks) : app.trades ? HINTS.filters : HINTS.loadout;
-      return (key === 'beacon' && app.reveal) || HINTS[key] || HINTS.beacon;
+      const base = it && it.tab && app.tabs().length > 1 ? HINTS.tabs : null;
+      if (key === 'journal') return app.journalReveal ? REVEALS[app.section] : base || (app.trades ? HINTS.filters : HINTS.journal);
+      if (key === 'loadout') return app.loadoutReveal ? REVEALS[app.lsection] || REVEALS.loadout : base ? base : inWear() ? (it && it.cosmetic ? HINTS.place : HINTS.looks) : app.trades ? HINTS.filters : HINTS.loadout;
+      if (key === 'beacon' && app.reveal) return app.welcome && !canBuyBeacon() ? HINTS.earn : app.reveal;
+      return base || HINTS[key] || HINTS.beacon;
     };
     // MY-83: first-run control prompt, in memory only. MY-84: HUD fade on end screens.
     app.promptTicks = null; app.hudFade = null;
@@ -306,9 +309,9 @@
       const key = (t.kind === 'arrow' || t.kind === 'vol_down' || t.kind === 'vol_up' ? 'item' : t.kind) + ':' + t.id;
       if (app.hover === key) return;
       app.hover = key;
-      if (t.kind === 'station') return; // MY-74: hovering a station leaves keyboard focus alone
+      if (t.kind === 'station') { if (app.sel !== t.index) app.sound('menuMove'); return; } // MY-74: hovering a station leaves keyboard focus alone
       if (t.kind === 'curse') { if (app.curse !== t.id && app.sel === t.index) app.sound('menuMove'); app.curse = t.id; }
-      if (app.sel !== t.index) { app.sel = t.index; app.sound('menuMove'); moved(true); }
+      if (app.sel !== t.index) { app.sel = t.index; app.sound('menuMove'); moved(); }
     };
     app.click = (t) => {
       app.laterHint = false;
@@ -393,11 +396,19 @@
         variety: live && !!M.FEATURES.progression2, enchants: app.save.enchants.slice(), pearl: app.hasPearl(), goals: app.journal, hazards: app.journal, cosmetics: app.trades, look: app.trades ? M.Cosmetics.worn(app.save) : null, loadout: app.journal ? PR.loadoutOf(app.save) : null, curses: app.curses() });
       app.save.lastArena = app.choice.arena; app.save.lastDifficulty = app.choice.difficulty;
       app.promptTicks = (live ? app.save.runs === 0 : !!opts.qa && !!opts.prompt) ? 0 : null;
+      foldOpening(app.session.game);
       if (opts.onRun) opts.onRun(app.session.game);
       persist();
       go('playing');
       return true;
     };
+    // MY-91: the opening arena notice becomes the first wave's banner, which already names the arena.
+    function foldOpening(g) {
+      const first = 'WAVE ' + g.wave.start, queue = g.notice;
+      if (g.notices[0] !== g.arena.level.title.toUpperCase()) return;
+      g.notices[0] = first;
+      g.notice = (t) => { if (t === first) { g.notice = queue; return; } queue(t); };
+    }
     const indexOf = (id) => Math.max(0, app.items().findIndex((i) => i.id === id));
     // True the first time a system's reveal line shows; recorded and saved at once.
     function reveal(id) {
@@ -407,18 +418,14 @@
       return true;
     }
     const firstRow = () => app.tabs().length + (hasChips() ? app.filterList().groups.length : 0);
-    // Focus moved: a locked preview snaps back, and GO TO TRADES remembers the row's category.
-    // A row the pointer only crosses on its way to the button does not count.
-    function moved(hover) {
-      dwell = null;
-      if (!inWear() || app.screen !== 'home_base' || app.settings) return;
+    // Focus moved: a locked preview snaps back.
+    function moved() {
+      if (!app.peek || !inWear() || app.screen !== 'home_base' || app.settings) return;
       const it = app.items()[app.sel];
-      if (app.peek && (!it || it.pick !== app.peek.slot)) app.peek = null;
-      if (!it || !it.entry) return;
-      if (hover) dwell = { kind: entryKind(it.entry), ticks: M.ticks(0.3) }; else lookKind = entryKind(it.entry);
+      if (!it || it.pick !== app.peek.slot) app.peek = null;
     }
     function browse(slot, dir) {
-      dwell = null; lookKind = entryKind('pick:' + slot);
+      lookKind = pickKind(slot);
       const opts = pickOptions(app.save, slot), worn = CO.worn(app.save)[slot] || null;
       const cur = app.peek && app.peek.slot === slot ? app.peek.id : worn;
       const next = opts[(opts.indexOf(cur) + dir + opts.length) % opts.length];
@@ -434,7 +441,7 @@
       app.sound('menuMove'); app.flash = null; app.buyPress = null; app.peek = null;
       const chip = app.filterList().chip;
       if (app.tab === 'journal') { app.section = chip; app.journalReveal = chip !== 'advancements' && reveal(chip); }
-      if (app.tab === 'loadout') { app.lsection = chip; app.loadoutReveal = reveal(chip); lookKind = 'armor'; }
+      if (app.tab === 'loadout') { app.lsection = chip; app.loadoutReveal = reveal(chip); lookKind = null; }
       app.sel = it && it.at === undefined && app.items().some((x) => x.id === it.id) ? indexOf(it.id) : firstRow();
       moved();
     }
@@ -547,9 +554,9 @@
         return;
       }
       if (app.screen === 'home_base' && inWear()) {
-        if (id.startsWith('pick_')) { lookKind = entryKind('pick:' + id.slice(5)); if (app.peek && app.peek.slot === id.slice(5)) app.sound('deny'); return; }
-        if (id.startsWith('look_')) { lookKind = entryKind(id.slice(5)); if (CO.toggle(app.save, id.slice(5))) { persist(); app.sound('toggle'); } else app.sound('deny'); return; }
-        if (id === 'goto_trades') { run('trades', code); app.tradeList.select(lookKind); app.sel = defaultRow(); app.tradeList.reveal(app.sel - firstRow()); return; }
+        if (id.startsWith('pick_')) { if (app.peek && app.peek.slot === id.slice(5)) app.sound('deny'); return; }
+        if (id.startsWith('look_')) { if (CO.toggle(app.save, id.slice(5))) { persist(); app.sound('toggle'); } else app.sound('deny'); return; }
+        if (id === 'goto_trades') { run('trades', code); if (lookKind) { app.tradeList.select(lookKind); app.sel = defaultRow(); app.tradeList.reveal(app.sel - firstRow()); } return; }
       }
       if (app.screen === 'home_base' && app.tab === 'loadout') {
         const c = LOADOUT.find((x) => x.id === id);
@@ -577,7 +584,7 @@
           app.tab = 'beacon'; app.view = next; app.journalReveal = false; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.sel = defaultRow(); break;
         }
         case 'loadout':
-          if (app.tab !== 'loadout') { app.tab = 'loadout'; app.journalReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.loadoutList.reset(); app.lsection = 'loadout'; app.peek = null; lookKind = 'armor';
+          if (app.tab !== 'loadout') { app.tab = 'loadout'; app.journalReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.loadoutList.reset(); app.lsection = 'loadout'; app.peek = null; lookKind = null;
             if (app.trades && !PR.hasLoadout(app.save)) { app.lsection = 'cosmetics'; app.loadoutList.select('cosmetics'); }
             app.loadoutReveal = reveal(app.lsection); app.sound('menuMove'); }
           app.sel = firstRow(); app.loadoutList.reveal(0);
@@ -703,7 +710,6 @@
         }
       }
 
-      if (dwell && --dwell.ticks <= 0) { lookKind = dwell.kind; dwell = null; }
       if (app.buyPress && --app.buyPress.ticks <= 0) app.buyPress = null;
       if (app.flash && ++app.flash.age >= app.flash.ticks) app.flash = null;
       if (app.float && ++app.float.age >= app.float.ticks) app.float = null;
