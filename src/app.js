@@ -208,10 +208,11 @@
           { id: 'start', label: app.isOpen(app.choice.arena) ? 'START' : 'LOCKED' }, { id: 'back', label: app.arenaFrom === 'home_base' ? 'HOME BASE' : 'BACK' },
         ];
         case 'pause': return [
-          { id: 'resume', label: 'RESUME' }, { id: 'restart', label: 'RESTART' }, { id: 'upgrades', label: 'COMBO UNLOCKS' },
+          { id: 'resume', label: 'RESUME' }, { id: 'upgrades', label: 'COMBO UNLOCKS' }, { id: 'controls', label: 'CONTROLS' },
           { id: 'music_vol', label: 'MUSIC ' + app.save.volume.music + '%', volume: 'music' }, { id: 'sfx_vol', label: 'EFFECTS ' + app.save.volume.sfx + '%', volume: 'sfx' },
-          { id: 'quit', label: 'QUIT TO TITLE' },
+          { id: 'restart', label: 'RESTART', leave: true }, { id: 'quit', label: 'QUIT TO TITLE', leave: true },
         ];
+        case 'leave_confirm': return [{ id: 'cancel', label: 'CANCEL' }, { id: 'confirm', label: app.leaving === 'restart' ? 'RESTART' : 'QUIT', danger: true }];
         case 'victory':
           if (!app.finished) return [{ id: 'keep_going', label: 'KEEP GOING' }, { id: 'finish', label: 'FINISH' }, { id: 'home_base', label: 'FINISH & HOME' }];
           // falls through
@@ -279,8 +280,8 @@
     };
     // MY-83: first-run control prompt, in memory only. MY-84: HUD fade on end screens.
     app.promptTicks = null; app.hudFade = null;
-    const FADE = M.ticks(0.2), MODALS = ['pause', 'upgrades', 'enchant'], ENDS = ['gameover', 'victory'];
-    app.hudAlpha = () => (app.screen === 'playing' || MODALS.includes(app.screen) ? 1 : ENDS.includes(app.screen) && app.hudFade !== null ? Math.max(0, 1 - app.hudFade / FADE) : 0);
+    const FADE = M.ticks(0.2), MODALS = ['pause', 'upgrades', 'enchant', 'leave_confirm'], ENDS = ['gameover', 'victory'];
+    app.hudAlpha = () => (app.screen === 'playing' || MODALS.includes(app.screen) || (app.screen === 'controls' && app.controlsFrom) ? 1 : ENDS.includes(app.screen) && app.hudFade !== null ? Math.max(0, 1 - app.hudFade / FADE) : 0);
     app.hudExtras = () => app.screen === 'playing';
     app.promptOn = () => app.screen === 'playing' && app.promptTicks !== null;
     let screenId = 0;
@@ -289,11 +290,13 @@
       app.screen = screen; app.sel = sel; app.hover = null; screenId++;
       app.playPress = 0; app.buyPress = null; app.flash = null; app.float = null; app.laterHint = false; app.peek = null;
       if (screen !== 'arenas') app.arenaFrom = null;
+      if (screen !== 'controls') app.controlsFrom = null;
+      if (screen !== 'leave_confirm') app.leaving = null;
       if (screen !== 'home_base' && screen !== 'controls' && screen !== 'reset_confirm') app.settings = false;
       if (screen !== 'title') app.demo = null;
       else if (opts.demo !== false && !app.demo) app.demo = M.Demo.createDemo();
     };
-    app.hover = null;
+    app.hover = null; app.controlsFrom = null; app.leaving = null;
     app.demo = opts.demo !== false && !opts.start ? M.Demo.createDemo() : null;
 
     // Mouse. A target comes from M.UI.hit.
@@ -529,6 +532,16 @@
     function closeSettings() { app.settings = false; go('home_base'); app.sel = indexOf('settings'); }
     app.pause = () => { if (app.screen === 'playing') { go('pause'); return true; } return false; };
     app.resume = () => { if (app.screen === 'pause') go('playing'); };
+    const toPause = (id) => { go('pause'); app.sel = indexOf(id); };
+    // MY-92: Restart and Quit ask first once a live run has made progress.
+    function leaveRun(id) {
+      endRun(live);
+      if (id === 'restart') app.start(); else app.toTitle();
+    }
+    function askLeave(id) {
+      const g = app.game();
+      if (live && progressing(g) && (g.kills > 0 || g.run.wavesCleared > 0)) { go('leave_confirm'); app.leaving = id; } else leaveRun(id);
+    }
     app.toTitle = () => { app.session = null; go('title'); };
 
     function activate(id, code) {
@@ -610,15 +623,16 @@
           break;
         }
         case 'reset_progress': go('reset_confirm'); break;
-        case 'cancel': openSettings('reset_progress'); break;
+        case 'cancel': if (app.screen === 'leave_confirm') toPause(app.leaving); else openSettings('reset_progress'); break;
         case 'confirm':
+          if (app.screen === 'leave_confirm') { leaveRun(app.leaving); break; }
           app.resetProgress(true);
           app.settings = false;
           app.choice.arena = openArena(app.choice.arena);
           app.choice.difficulty = okDiff(app.choice.difficulty);
           if (!app.tabs().includes(app.tab)) { app.tab = 'beacon'; app.loadoutReveal = false; }
           go('home_base', defaultRow()); break;
-        case 'restart': endRun(); app.start(); break;
+        case 'restart': case 'quit': askLeave(id); break;
         case 'start': case 'retry': app.start(); break;
         case 'keep_going': {
           app.runEnd = null;
@@ -627,10 +641,9 @@
           break;
         }
         case 'finish': endRun(true); app.finished = true; go('victory'); break;
-        case 'quit': endRun(); app.toTitle(); break;
-        case 'controls': go('controls'); break;
+        case 'controls': { const from = app.screen === 'pause' ? 'pause' : null; go('controls'); app.controlsFrom = from; break; }
         case 'upgrades': go('upgrades'); break;
-        case 'back': if (app.screen === 'arenas') leaveArenas(); else if (app.screen === 'controls' && app.settings) openSettings('controls'); else if (app.screen === 'upgrades') go('pause', 2); else if (app.screen === 'home_base') closeHome(); else { const from = app.screen; go('title', 0); if (from !== 'arenas') app.sel = indexOf('controls'); } break;
+        case 'back': if (app.screen === 'arenas') leaveArenas(); else if (app.screen === 'controls' && app.settings) openSettings('controls'); else if (app.screen === 'controls' && app.controlsFrom) toPause('controls'); else if (app.screen === 'upgrades') toPause('upgrades'); else if (app.screen === 'home_base') closeHome(); else { const from = app.screen; go('title', 0); if (from !== 'arenas') app.sel = indexOf('controls'); } break;
         case 'sound': app.toggleMute(); break;
         case 'fullscreen': app.onFullscreen(); break;
         case 'resume': app.resume(); break;
@@ -808,17 +821,17 @@
           moved();
           continue;
         }
-        const row = app.screen === 'victory' || app.screen === 'enchant' || app.screen === 'reset_confirm' || (app.screen === 'gameover' && !!app.runEnd);
+        const row = app.screen === 'leave_confirm' || app.screen === 'victory' || app.screen === 'enchant' || app.screen === 'reset_confirm' || (app.screen === 'gameover' && !!app.runEnd);
         if (act === 'up' || (row && act === 'left')) { app.sel = (app.sel - 1 + items.length) % items.length; app.sound('menuMove'); }
         else if (act === 'down' || (row && act === 'right')) { app.sel = (app.sel + 1) % items.length; app.sound('menuMove'); }
         else if ((act === 'left' || act === 'right') && items[app.sel].volume) app.setVolume(items[app.sel].volume, act === 'left' ? -1 : 1);
         else if ((act === 'left' || act === 'right') && items[app.sel].toggle) activate(items[app.sel].id);
         else if (M.Input.CONFIRM.has(k)) { activate(items[app.sel].id, held.has(k) ? k : null); break; }
         else if (k === 'Escape' || (app.screen === 'pause' && k === 'KeyP')) {
-          if (app.screen === 'controls') { if (app.settings) { openSettings('controls'); break; } go('title'); app.sel = indexOf('controls'); }
+          if (app.screen === 'controls') { if (app.settings) { openSettings('controls'); break; } if (app.controlsFrom) { toPause('controls'); break; } go('title'); app.sel = indexOf('controls'); }
           else if (app.screen === 'home_base') { closeHome(); break; }
-          else if (app.screen === 'reset_confirm') { activate('cancel'); break; }
-          else if (app.screen === 'upgrades') { go('pause', 2); break; }
+          else if (app.screen === 'reset_confirm' || app.screen === 'leave_confirm') { activate('cancel'); break; }
+          else if (app.screen === 'upgrades') { toPause('upgrades'); break; }
           else if (app.screen === 'pause') { app.resume(); break; }
         }
       }
@@ -844,7 +857,7 @@
         challenge: app.challenge, arenaLayout: app.arenaLayout, curse: app.curse, challengeReveal: app.screen === 'arenas' ? app.challengeReveal : null,
         activeTab: app.activeTab(), buyPressed: app.buyPress ? app.buyPress.id : null, flash: app.flash ? app.flash.id : null, float: app.float ? app.float.amount : null,
         hoverStation: app.screen === 'home_base' && app.hover && app.hover.startsWith('station:') ? app.hover.slice(8) : null, arenaFrom: app.arenaFrom, settings: app.settings, playPressed: app.playPress > 0, hint: app.screen === 'home_base' ? app.hint() : null,
-        prompt: app.promptOn(), hudAlpha: app.hudAlpha(),
+        prompt: app.promptOn(), hudAlpha: app.hudAlpha(), leaving: app.leaving, controlsFrom: app.controlsFrom,
         profile, homeFrom: app.homeFrom, tab: app.tab, view: app.view, table: app.table, reveal: app.reveal,
         locked: ARENAS.filter((a) => !app.isOpen(a)),
       });

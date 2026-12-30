@@ -926,20 +926,26 @@
       g2.drawImage(piece('dim_overlay'), 0, 0, layout.viewW, layout.viewH);
       g2.globalAlpha = 1;
     }
+    const fill = box;
     function menu(app, cx) {
       const top = M.UI.menuTop(app.screen, layout, app);
       const grid = app.screen === 'gameover' && app.runEnd ? M.UI.gameOverLayout(app, layout).rects : null;
       app.items().forEach((it, i) => {
         const st = art.screens.menu_states[i === app.sel ? 'selected' : 'normal'];
         const { x, y: yy, w } = grid ? grid[i] : M.UI.menuRect(layout, i, top, app.screen);
-        if (grid) {
+        const side = !!grid || app.screen === 'leave_confirm', on = i === app.sel;
+        if (it.danger) {
+          fill(x, yy, w, 24, on ? GOLD : '#c0504a');
+          fill(x + (on ? 2 : 1), yy + (on ? 2 : 1), w - (on ? 4 : 2), 24 - (on ? 4 : 2), on ? '#5a1c20' : '#3a1418');
+        } else if (grid) {
           const A = art.progression_a15, ns = A.victory.menu_states_narrow[i === app.sel ? 'selected' : 'normal'];
           g2.drawImage(images[A.pieces[ns.piece].file], x, yy);
         } else nine(piece(st.piece), x, yy, w, 24, 3);
         if (it.volume) { drawVolume(it, app.save.volume[it.volume], { x, y: yy }, st.color); return; }
         const font = it.label.length > 16 ? 'skb' : 'ps';
-        const b = textBitmap(it.label, font, 8, st.color);
-        text(it.label, grid ? x + w / 2 : cx, yy + Math.floor((24 - b.h) / 2), font, 8, st.color, 'center');
+        if (it.leave) { fill(x, yy, w, 1, '#c0504a'); fill(x, yy + 23, w, 1, '#c0504a'); fill(x, yy, 1, 24, '#c0504a'); fill(x + w - 1, yy, 1, 24, '#c0504a'); }
+        const ink = it.danger ? '#ffd0c4' : st.color, b = textBitmap(it.label, font, 8, ink);
+        text(it.label, side ? x + w / 2 : cx, yy + Math.floor((24 - b.h) / 2), font, 8, ink, 'center');
       });
     }
     // MY-86: label, minus, ten steps, percent, plus.
@@ -1524,19 +1530,37 @@
       } else if (app.screen === 'arenas') {
         drawArenaSelect(app);
       } else if (app.screen === 'controls') {
-        const b = box(440, 270);
-        text('CONTROLS', cx, b.y + 16, 'ps', 16, GOLD, 'center');
-        const rows = M.UI.controls(app), step = M.UI.controlsStep(rows.length);
-        rows.forEach(([k, v], i) => {
-          text(k, b.x + 20, b.y + 46 + i * step, 'skb', 8, GOLD);
-          text(v, b.x + 420, b.y + 46 + i * step, 'skb', 8, CREAM, 'right');
-        });
+        const K = M.UI.controlsLayout(app, layout);
+        panel(K.x, K.y, K.x + K.w - 1, K.y + K.h - 1);
+        text('CONTROLS', cx, K.y + 14, 'ps', 16, GOLD, 'center');
+        for (const grp of K.groups) {
+          text(grp.title, grp.x, grp.y, 'ps', 8, GOLD);
+          fill(grp.x, grp.y + 12, grp.w, 1, LK.bevel);
+          for (const r of grp.rows) {
+            text(r.label, r.x, r.y + (r.font === 'ps' ? 3 : 4), r.font, 8, LK.body);
+            for (const c of r.caps) {
+              framed(c.x, c.y, c.w, c.h, '#8a8098', LK.cap);
+              text(c.text, c.x + 4, c.y + 3, 'ps', 8, LK.cream);
+            }
+          }
+        }
         menu(app, cx);
       } else if (app.screen === 'upgrades') {
         drawUpgrades(app);
       } else if (app.screen === 'pause') {
-        const b = box(M.UI.PAUSE.w, 260);
-        text('PAUSED', cx, b.y + 18, 'ps', 16, GOLD, 'center');
+        const PZ = M.UI.PAUSE, b = box(PZ.w, PZ.h), sum = M.UI.pauseSummary(app.game());
+        text('PAUSED', cx, b.y + 16, 'ps', 16, GOLD, 'center');
+        text(sum[0], cx, b.y + 42, 'skb', 8, LK.cream, 'center');
+        text(sum[1], cx, b.y + 54, 'skb', 8, LK.body, 'center');
+        fill(cx - PZ.row / 2, b.y + PZ.top + PZ.split * M.UI.MENU_STEP, PZ.row, 1, LK.bevel);
+        menu(app, cx);
+      } else if (app.screen === 'leave_confirm') {
+        const LV = M.UI.LEAVE, b = box(LV.w, LV.h), t = M.UI.leaveText(app);
+        text(t.title, cx, b.y + 18, 'ps', 16, GOLD, 'center');
+        t.lines.forEach((s, i) => {
+          const font = s.length * 8 <= LV.w - 32 ? 'ps' : 'skb';
+          text(s, cx, b.y + 50 + i * 16, font, 8, i ? LK.bar : LK.cream, 'center');
+        });
         menu(app, cx);
       } else if (app.screen === 'home_base' || app.screen === 'reset_confirm') {
         drawHome(app);

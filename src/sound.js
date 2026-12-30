@@ -139,7 +139,7 @@
     if (s === 'victory' || s === 'gameover') return null;
     if (s === 'home_base' || s === 'reset_confirm' || (s === 'controls' && app.settings)) return 'music.home';
     const g = app.game && app.game();
-    if (g && (s === 'playing' || s === 'pause' || s === 'enchant' || s === 'upgrades')) {
+    if (g && (s === 'playing' || s === 'pause' || s === 'enchant' || s === 'upgrades' || s === 'leave_confirm' || (s === 'controls' && app.controlsFrom))) {
       if (M.Hud && M.Hud.boss(g)) return 'music.boss';
       return 'music.' + ({ heavy: 'cover' }[g.arenaId] || g.arenaId);
     }

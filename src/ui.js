@@ -476,18 +476,29 @@
     if (screen === 'gameover' && app && app.runEnd) { const o = gameOverLayout(app, L); return o.y + o.buttons; }
     switch (screen) {
       case 'title': return titleTop(L, app) + 82;
-      case 'controls': return cy - 135 + 226;
-      case 'pause': return cy - 130 + 56;
+      case 'controls': return cy - KEYS.h / 2 + KEYS.back;
+      case 'pause': return cy - PAUSE.h / 2 + PAUSE.top;
+      case 'leave_confirm': return cy - LEAVE.h / 2 + LEAVE.top;
       case 'gameover': return cy - 130 + 146;
       default: return null;
     }
   }
-  // MY-86: wider Pause rows hold the volume controls.
-  const PAUSE = { w: 280, row: 248, label: 22, down: 72, bar: 95, step: 8, pct: 208, up: 214, btn: 16 };
+  // MY-86: wider Pause rows hold the volume controls. MY-93: split is the first row under the divider.
+  const PAUSE = { w: 280, h: 300, top: 72, split: 5, gap: 8, row: 248, label: 22, down: 70, bar: 91, step: 8, pct: 205, up: 210, btn: 16 };
+  const LEAVE = { w: 360, h: 132, top: 90, btn: 140, gap: 16 };
   const VOLUME = { music_vol: ['music', 'MUSIC'], sfx_vol: ['sfx', 'EFFECTS'] };
   function menuRect(L, i, top, screen) {
-    const w = screen === 'pause' ? PAUSE.row : MENU_W;
-    return { x: Math.floor(L.viewW / 2) - w / 2, y: top + i * MENU_STEP, w, h: MENU_H };
+    const cx = Math.floor(L.viewW / 2);
+    if (screen === 'leave_confirm') return { x: cx - LEAVE.gap / 2 - LEAVE.btn + i * (LEAVE.btn + LEAVE.gap), y: top, w: LEAVE.btn, h: MENU_H };
+    const pause = screen === 'pause', w = pause ? PAUSE.row : MENU_W;
+    return { x: cx - w / 2, y: top + i * MENU_STEP + (pause && i >= PAUSE.split ? PAUSE.gap : 0), w, h: MENU_H };
+  }
+  const waveOf = (g) => g.wave.number || g.wave.start;
+  const pauseSummary = (g) => [g.arena.level.title.toUpperCase() + ' - ' + g.difficulty.toUpperCase(), 'WAVE ' + waveOf(g) + ' - ' + M.Hud.scoreText(g.score.points)];
+  function leaveText(app) {
+    const g = app.game(), n = M.Progression.preview(app.save, g).emeralds;
+    return { title: app.leaving === 'restart' ? 'RESTART RUN?' : 'QUIT RUN?',
+      lines: ['THIS ENDS YOUR RUN ON WAVE ' + waveOf(g), n > 0 ? 'YOU KEEP ' + n + (n === 1 ? ' EMERALD' : ' EMERALDS') + ' AND YOUR PROGRESS' : 'YOU KEEP YOUR PROGRESS'] };
   }
   function volumeButtons(r) {
     return [['vol_down', PAUSE.down], ['vol_up', PAUSE.up]].map(([kind, dx]) => ({ kind, x: r.x + dx, y: r.y + 4, w: PAUSE.btn, h: PAUSE.btn }));
@@ -593,19 +604,43 @@
   // CSS pixels to native viewport pixels.
   const toView = (L, cx, cy) => ({ x: cx / L.scale, y: cy / L.scale });
 
-  const CONTROLS = [
-    ['MOVE', 'ARROWS / WASD'], ['ATTACK', 'SPACE / J'], ['STRAFE', 'SHIFT'], ['SELECT WEAPON', '1-6'],
-    ['CYCLE WEAPON', 'Q / E / WHEEL'], ['PAUSE', 'ESC / P'], ['MUTE', 'M'], ['FULLSCREEN', 'F'],
-    ['MENUS', 'ARROWS / WASD, ENTER / SPACE, ESC'], ['MOUSE', 'HOVER / LEFT CLICK'],
-  ];
-
-  const HOME_CONTROLS = [['HOME BASE PLAY', 'P'], ['HOME BASE TABS', 'Q / E']];
-  const controls = (app) => {
-    const rows = app && app.hasPearl && app.hasPearl() ? CONTROLS.slice(0, 5).concat([['ENDER PEARL', 'K / C']], CONTROLS.slice(5)) : CONTROLS;
-    return app && app.tabs && app.tabs().length ? rows.concat(HOME_CONTROLS) : rows;
-  };
-  // Rows sit between y 46 and the BACK button at y 226.
-  const controlsStep = (n) => (n <= CONTROLS.length ? 17 : n <= 12 ? 15 : 13);
+  // MY-94: grouped Controls in two columns.
+  const RUN_KEYS = [['MOVE', 'ARROWS / WASD'], ['ATTACK', 'SPACE / J'], ['LOCK FACING (HOLD SHIFT)', 'SHIFT'], ['SELECT WEAPON', '1-6'], ['CYCLE WEAPON', 'Q / E / WHEEL'], ['PAUSE', 'ESC / P']];
+  const MENU_KEYS = [['MOVE', 'ARROWS / WASD'], ['SELECT', 'ENTER / SPACE'], ['BACK', 'ESC'], ['MOUSE', 'HOVER / LEFT CLICK']];
+  const HOME_KEYS = [['PLAY', 'P'], ['SWITCH TAB', 'Q / E'], ['FILTER', 'Z / C']];
+  const ANY_KEYS = [['MUTE', 'M'], ['FULLSCREEN', 'F']];
+  const CONTROLS = RUN_KEYS.concat(MENU_KEYS, ANY_KEYS);
+  const KEYS = { w: 600, h: 340, top: 44, back: 302, pitch: 18, head: 18, gap: 10, cap: 14, pad: 4, cols: [[16, 288], [328, 256]] };
+  function controlGroups(app) {
+    const run = app && app.hasPearl && app.hasPearl() ? RUN_KEYS.slice(0, 5).concat([['ENDER PEARL', 'K / C']], RUN_KEYS.slice(5)) : RUN_KEYS;
+    const home = app && app.tabs && app.tabs().length ? [{ title: 'HOME BASE', col: 1, rows: HOME_KEYS }] : [];
+    return [{ title: 'IN A RUN', col: 0, rows: run }, { title: 'MENUS', col: 1, rows: MENU_KEYS }, ...home, { title: 'ANYWHERE', col: 1, rows: ANY_KEYS }];
+  }
+  const controls = (app) => controlGroups(app).flatMap((g) => g.rows);
+  const capW = (t) => t.length * 8 + 2 * KEYS.pad;
+  // Splits a key list at its middle separator when it is too wide for one line.
+  function keyLines(t, max) {
+    const parts = t.split(' / ');
+    if (capW(t) <= max || parts.length < 2) return [t];
+    const m = Math.ceil(parts.length / 2);
+    return [parts.slice(0, m).join(' / '), parts.slice(m).join(' / ')];
+  }
+  function controlsLayout(app, L) {
+    const x = Math.floor(L.viewW / 2) - KEYS.w / 2, y = Math.floor(L.viewH / 2) - KEYS.h / 2, at = [y + KEYS.top, y + KEYS.top];
+    const groups = controlGroups(app).map((g) => {
+      const cx = x + KEYS.cols[g.col][0], cw = KEYS.cols[g.col][1], gy = at[g.col];
+      let ry = gy + KEYS.head;
+      const rows = g.rows.map(([label, keys]) => {
+        const font = label.length * 8 + 8 + Math.max(...keys.split(' / ').map(capW)) <= cw ? 'ps' : 'skb';
+        const lw = font === 'ps' ? label.length * 8 : silkWidth(label), row = { label, keys, font, lw, x: cx, y: ry, caps: [] };
+        for (const t of keyLines(keys, cw - lw - 8)) { row.caps.push({ text: t, x: cx + cw - capW(t), y: ry, w: capW(t), h: KEYS.cap }); ry += KEYS.pitch; }
+        return row;
+      });
+      at[g.col] = ry + KEYS.gap;
+      return { title: g.title, x: cx, y: gy, w: cw, bottom: ry, rows };
+    });
+    return { x, y, w: KEYS.w, h: KEYS.h, groups };
+  }
 
   const challengeViews = {};
   function arenaSelect(art, app) {
@@ -662,6 +697,6 @@
   }
   // MY-81: the in-run upgrades screen.
   const COMBO = { title: 'COMBO UNLOCKS', titleY: 60, subY: 82, gap: 16, subs: ['REACH THE xN COMBO IN A RUN TO UNLOCK EACH ONE', 'CHAIN KILLS TO RAISE YOUR COMBO'] };
-  M.UI = { PICK, INFO, arenaInfo, controlsStep, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  M.UI = { PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();
