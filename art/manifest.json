@@ -77670,6 +77670,19 @@
    }
   },
   {
+   "file": "home_a39/badge.png",
+   "frame_size": {
+    "w": 9,
+    "h": 9
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
    "file": "home_a39/tab_beacon_normal.png",
    "frame_size": {
     "w": 68,
@@ -78064,6 +78077,71 @@
    "frame_size": {
     "w": 98,
     "h": 18
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "home_a39/chip_normal.png",
+   "frame_size": {
+    "w": 16,
+    "h": 15
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "home_a39/chip_hover.png",
+   "frame_size": {
+    "w": 16,
+    "h": 15
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "home_a39/chip_selected.png",
+   "frame_size": {
+    "w": 16,
+    "h": 15
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "home_a39/chip_focused.png",
+   "frame_size": {
+    "w": 16,
+    "h": 15
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "home_a39/chip_selected_focused.png",
+   "frame_size": {
+    "w": 16,
+    "h": 15
    },
    "kind": "ui",
    "facing": null,
@@ -189021,12 +189099,13 @@
  },
  "home_a39": {
   "item": "MY-A39",
-  "asset_count": 41,
+  "asset_count": 47,
   "canvas": {
    "w": 640,
    "h": 400
   },
   "placement": "Same as home_base_a16: center this 640x400 layout in the viewport: x += (vw - 640) // 2, y += (vh - 400) // 2.",
+  "convention": "Same as home_base_a16 and home_a38. Image x,y are top-left pixels in the 640x400 layout. Pieces with slice are 9-slice sources: copy the corners as-is, stretch the edges and centre (nearest-neighbour) to the target w,h. Pieces with frames are horizontal strips of frame_size cells. Pieces with live_text are blank frames: draw the label live per buy_button/chip rules (MobyardSilk 8, text_y given). Round C of the A38 build plan (R24).",
   "pieces": {
    "lectern": {
     "file": "home_a39/lectern.png",
@@ -189141,6 +189220,13 @@
      "h": 6
     },
     "frames": 2
+   },
+   "badge": {
+    "file": "home_a39/badge.png",
+    "frame_size": {
+     "w": 9,
+     "h": 9
+    }
    },
    "tab_beacon_normal": {
     "file": "home_a39/tab_beacon_normal.png",
@@ -189409,6 +189495,91 @@
     "background": "#121016",
     "contrast": 12.08,
     "live_text": false
+   },
+   "chip_normal": {
+    "file": "home_a39/chip_normal.png",
+    "frame_size": {
+     "w": 16,
+     "h": 15
+    },
+    "slice": {
+     "left": 2,
+     "top": 2,
+     "right": 2,
+     "bottom": 2
+    },
+    "text_color": "#fff4dc",
+    "background": "#1e1a28",
+    "contrast": 15.59,
+    "text_y": "y+5"
+   },
+   "chip_hover": {
+    "file": "home_a39/chip_hover.png",
+    "frame_size": {
+     "w": 16,
+     "h": 15
+    },
+    "slice": {
+     "left": 2,
+     "top": 2,
+     "right": 2,
+     "bottom": 2
+    },
+    "text_color": "#fff4dc",
+    "background": "#1e1a28",
+    "contrast": 15.59,
+    "text_y": "y+5"
+   },
+   "chip_selected": {
+    "file": "home_a39/chip_selected.png",
+    "frame_size": {
+     "w": 16,
+     "h": 15
+    },
+    "slice": {
+     "left": 2,
+     "top": 2,
+     "right": 2,
+     "bottom": 2
+    },
+    "text_color": "#ffd246",
+    "background": "#3a2c14",
+    "contrast": 9.39,
+    "text_y": "y+5"
+   },
+   "chip_focused": {
+    "file": "home_a39/chip_focused.png",
+    "frame_size": {
+     "w": 16,
+     "h": 15
+    },
+    "slice": {
+     "left": 2,
+     "top": 2,
+     "right": 2,
+     "bottom": 2
+    },
+    "text_color": "#fff4dc",
+    "background": "#1e1a28",
+    "contrast": 15.59,
+    "text_y": "y+5"
+   },
+   "chip_selected_focused": {
+    "file": "home_a39/chip_selected_focused.png",
+    "frame_size": {
+     "w": 16,
+     "h": 15
+    },
+    "slice": {
+     "left": 2,
+     "top": 2,
+     "right": 2,
+     "bottom": 2
+    },
+    "text_color": "#ffd246",
+    "background": "#3a2c14",
+    "contrast": 9.39,
+    "text_y": "y+5"
    }
   },
   "tabs": {
@@ -189784,6 +189955,36 @@
      }
     }
    }
+  },
+  "chip": {
+   "h": 15,
+   "gap": 4,
+   "w": "text_w + 12 (min 40)",
+   "font": "MobyardSilk",
+   "size": 8,
+   "text_y": "y+5",
+   "align": "center",
+   "states": {
+    "normal": "chip_normal",
+    "hover": "chip_hover",
+    "selected": "chip_selected",
+    "focused": "chip_focused",
+    "selected_focused": "chip_selected_focused"
+   },
+   "slice": {
+    "left": 2,
+    "top": 2,
+    "right": 2,
+    "bottom": 2
+   },
+   "badge": "badge piece at (x+w-6, y-3)",
+   "input": "Every chip is clickable. Keyboard: Up/Down moves focus onto the chip row and between chips in reading order; Enter/Space selects the focused chip. Z/C cycle chips as a secondary shortcut (Buildio sign-off 12:11 Dec 30)."
+  },
+  "hints": {
+   "loadout": "FILTERS: CLICK, UP/DOWN + ENTER, OR Z/C",
+   "trades": "FILTERS: CLICK, UP/DOWN + ENTER, OR Z/C",
+   "journal": "FILTERS: CLICK, UP/DOWN + ENTER, OR Z/C",
+   "usage": "Overrides home_a38 hints for tabs with filter chips (font MobyardSilk 8, #aaf0a0 on #16121c, x 310 centred, y 358, max_w 280; this text is 235 px). Other tabs keep the home_a38 hints."
   }
  },
  "pickups_a41": {

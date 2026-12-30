@@ -9,7 +9,39 @@
 
   // MY-69: the footer hint for each Home Base tab and view.
   const HINTS = Object.freeze({ beacon: 'BEACON POWERS HELP IN EVERY RUN', table: 'TABLE ENCHANTS JOIN YOUR PICKS FOR GOOD', loadout: 'CHOOSE WHO AND WHAT YOU BRING',
-    trades: 'SPEND EMERALDS ON NEW LOOKS', journal: 'FINISH GOALS IN RUNS TO EARN REWARDS', play: 'READY? PICK AN ARENA NEXT' });
+    trades: 'FILTERS: CLICK, UP/DOWN + ENTER, OR Z/C', journal: 'FINISH GOALS IN RUNS TO EARN REWARDS', play: 'READY? PICK AN ARENA NEXT',
+    later: 'OPENS WITH A NEW HERO, WEAPON OR LOOK' });
+
+  // MY-77: shared filter chips and scrolling list for Home Base panels.
+  // groups: [{ id, label, ids }].
+  function createFilterList(groups, visible = 5) {
+    const f = { groups, visible, chip: groups[0].id, top: 0 };
+    f.ids = () => groups.find((g) => g.id === f.chip).ids;
+    f.max = () => Math.max(0, f.ids().length - visible);
+    f.scrolls = () => f.max() > 0;
+    f.shown = () => f.ids().slice(f.top, f.top + visible);
+    f.select = (id) => { if (id === f.chip || !groups.some((g) => g.id === id)) return false; f.chip = id; f.top = 0; return true; };
+    f.step = (n) => f.select(groups[(groups.findIndex((g) => g.id === f.chip) + n + groups.length) % groups.length].id);
+    f.reset = () => { f.chip = groups[0].id; f.top = 0; };
+    f.scroll = (n) => { const t = Math.max(0, Math.min(f.max(), f.top + n)); if (t === f.top) return false; f.top = t; return true; };
+    f.reveal = (i) => (i < f.top ? f.scroll(i - f.top) : i >= f.top + visible ? f.scroll(i - visible + 1 - f.top) : false);
+    f.label = () => (f.scrolls() ? 'SHOWING ' + (f.top + 1) + '-' + Math.min(f.ids().length, f.top + visible) + ' OF ' + f.ids().length : null);
+    return f;
+  }
+  // One wheel event of a mouse notch moves one row; small trackpad deltas add up.
+  function createListWheel() {
+    let acc = 0;
+    return (deltaY, mode) => {
+      const px = mode === 1 ? deltaY * 33 : mode === 2 ? deltaY * 400 : deltaY;
+      if (!px) return 0;
+      if (Math.abs(px) >= 40) { acc = 0; return Math.sign(px); }
+      if (Math.sign(px) !== Math.sign(acc)) acc = 0;
+      acc += px;
+      if (Math.abs(acc) < 40) return 0;
+      acc = 0; return Math.sign(px);
+    };
+  }
+  const TRADE_CHIPS = { armor: 'ARMOR', cape: 'CAPES', pet: 'PETS', skin: 'SKINS', poof: 'POOFS', trophy: 'TROPHIES', banner: 'BANNERS', decor: 'DECOR' };
   const PRESS_TICKS = Math.ceil(80 * E.tickHz / 1000); // play_pressed shows for 80 ms
 
   function createApp(opts = {}) {
@@ -62,6 +94,9 @@
     app.curses = () => (app.challenge ? PR.cursesOf(app.save) : []);
     Object.defineProperty(app, 'arenaLayout', { enumerable: true, get: () => (app.hasHardcore() ? (app.hasCurses() ? 'both' : 'hardcore') : app.hasCurses() ? 'curses' : 'locked') });
     app.loadoutReveal = false;
+    // MY-79: app.tabs() lists open tabs; laterTabs() are shown as LATER.
+    app.welcome = null; app.laterHint = false;
+    app.laterTabs = () => (on && app.journal && !app.tabs().includes('loadout') ? ['loadout'] : []);
     app.tabs = () => (on ? (app.journal ? ['beacon', ...(app.table ? ['enchant'] : []), ...(PR.hasLoadout(app.save) || (app.trades && (app.save.cosmetics || []).length) ? ['loadout'] : []), ...(app.trades ? ['trades'] : []), 'journal'] : app.table ? ['beacon', 'enchant'] : ['beacon']) : []);
     // MY-71: the Enchant tab is still app.tab 'beacon' with app.view 'table' inside.
     app.activeTab = () => (app.tab === 'beacon' && app.table && app.view === 'table' ? 'enchant' : app.tab);
@@ -75,10 +110,23 @@
     const inTrades = () => app.trades && app.tab === 'trades';
     const inWear = () => app.trades && app.tab === 'loadout' && app.lsection === 'cosmetics';
     const LSECTIONS = ['loadout', 'cosmetics'];
-    Object.defineProperty(app, 'pages', { enumerable: true, get: () => (inWear() ? CO.EQUIP_PAGES.length : inTrades() ? CO.PAGES.length : app.tab === 'journal' && app.section === 'mastery' ? Math.ceil(PR.SLOTS.length / PER_PAGE) : app.tab === 'journal' && app.section === 'bestiary' ? CO.BIOMES.length : PAGES) });
+    app.tradeList = createFilterList(CO.KINDS.map((k) => ({ id: k, label: TRADE_CHIPS[k], ids: CO.PAGES.flat().filter((id) => CO.ITEMS[id].kind === k) })));
+    app.filterList = () => (inTrades() ? app.tradeList : null);
+    // MY-76: badges live in memory only. armed tabs may show an affordable badge; fresh tabs hold something new.
+    const SHOPS = ['beacon', 'enchant', 'trades'];
+    let armed = new Set(SHOPS), fresh = new Set();
+    const canBuyTrade = (id) => { const c = CO.cost(id); return c !== null && !(app.save.cosmetics || []).includes(id) && app.save.emeralds >= c; };
+    const canBuyBeacon = () => PR.UPGRADES.some((id) => { const c = PR.nextCost(app.save.beacon, id); return c !== null && app.save.emeralds >= c; });
+    const canBuy = (t) => {
+      const EN = M.TUNING.progression.enchants;
+      return t === 'beacon' ? canBuyBeacon() : t === 'enchant' ? app.save.emeralds >= EN.tableCost && EN.tablePool.some((id) => !app.save.enchants.includes(id)) : t === 'trades' && CO.IDS.some(canBuyTrade);
+    };
+    const clearBadge = (t) => { armed.delete(t); fresh.delete(t); };
+    app.badges = () => app.tabs().filter((t) => t !== app.activeTab() && (fresh.has(t) || (armed.has(t) && canBuy(t))));
+    Object.defineProperty(app, 'pages', { enumerable: true, get: () => (inWear() ? CO.EQUIP_PAGES.length : inTrades() ? 1 : app.tab === 'journal' && app.section === 'mastery' ? Math.ceil(PR.SLOTS.length / PER_PAGE) : app.tab === 'journal' && app.section === 'bestiary' ? CO.BIOMES.length : PAGES) });
     app.pageIds = () => {
       if (inWear()) return CO.EQUIP_PAGES[app.page - 1].slice();
-      if (inTrades()) return CO.PAGES[app.page - 1].slice();
+      if (inTrades()) return app.tradeList.ids().slice();
       if (app.section === 'mastery') return M.Weapons.HOTBAR.slice((app.page - 1) * PER_PAGE, app.page * PER_PAGE);
       if (app.section === 'bestiary') return CO.ROSTER[CO.BIOMES[app.page - 1]].slice();
       return PR.ADV.slice((app.page - 1) * PER_PAGE, app.page * PER_PAGE);
@@ -133,12 +181,19 @@
       const g = app.game();
       if (!progressing(g) || g.run.banked) return;
       if (keepBest && g.score.points > app.best()) app.save.best[g.arenaId + ':' + g.difficulty] = g.score.points;
+      const before = app.save.stats, adv = (app.save.advancements || []).slice(), looks = (app.save.cosmetics || []).slice();
       app.runEnd = M.Progression.bank(app.save, g);
+      const goals = (app.save.advancements || []).filter((a) => !adv.includes(a)), got = (app.save.cosmetics || []).some((c) => !looks.includes(c));
+      armed = new Set(SHOPS);
+      if (goals.length || (app.trades && CO.gained(before, app.save.stats).length)) fresh.add('journal');
+      if (got) fresh.add('trades');
+      if (got || goals.some((a) => PR.LOADOUT_IDS.includes(a))) fresh.add('loadout');
       persist();
     }
     app.medalFor = (a, d) => app.save.medals[a + ':' + d] || 0;
     app.resetProgress = (confirmed) => {
       if (!M.Save.reset(app.save, confirmed)) return false;
+      armed = new Set(); fresh = new Set(); app.welcome = null; app.tradeList.reset();
       persist();
       return true;
     };
@@ -201,8 +256,8 @@
         ];
         if (inTrades()) return [
           ...app.tabs().map((t) => ({ id: t, label: t.toUpperCase(), tab: true })),
-          ...app.pageIds().map((c, i) => ({ id: 'trade_' + (i + 1), label: CO.ITEMS[c].name, trade: c, journal: true, row4: i + 1 })),
-          { id: 'trades_prev', label: 'PREV', journal: true }, { id: 'trades_next', label: 'NEXT', journal: true },
+          ...app.tradeList.groups.map((g) => ({ id: 'chip_' + g.id, label: g.label, chip: g.id })),
+          ...app.tradeList.ids().map((c, i) => ({ id: 'trade_' + (i + 1), label: CO.ITEMS[c].name, trade: c, at: i })),
           ...footer(),
         ];
         if (app.journal && app.tab === 'journal') return [
@@ -229,6 +284,7 @@
     };
     app.hint = () => {
       const it = app.screen === 'home_base' && !app.settings ? app.items()[app.sel] : null;
+      if (app.laterHint && it) return HINTS.later;
       if (app.playPress || (it && it.id === 'play')) return HINTS.play;
       const key = app.tab === 'beacon' && app.table && app.view === 'table' ? 'table' : app.tab;
       return (key === 'beacon' && app.reveal) || HINTS[key] || HINTS.beacon;
@@ -236,7 +292,7 @@
     let screenId = 0;
     const go = (screen, sel = 0) => {
       app.screen = screen; app.sel = sel; app.hover = null; screenId++;
-      app.playPress = 0; app.buyPress = null; app.flash = null; app.float = null;
+      app.playPress = 0; app.buyPress = null; app.flash = null; app.float = null; app.laterHint = false;
       if (screen !== 'arenas') app.arenaFrom = null;
       if (screen !== 'home_base' && screen !== 'controls' && screen !== 'reset_confirm') app.settings = false;
       if (screen !== 'title') app.demo = null;
@@ -253,6 +309,7 @@
       if (app.playPress) return;
       if (!t || app.screen === 'playing' || t.kind === 'close') { app.hover = null; return; }
       if (t.kind === 'station' && (app.screen !== 'home_base' || app.settings || !app.tabs().includes(t.id))) { app.hover = null; return; }
+      if (t.kind === 'later' || t.kind === 'welcome') { app.hover = null; return; }
       if (guarded()) return;
       const key = t.kind + ':' + t.id;
       if (app.hover === key) return;
@@ -262,6 +319,7 @@
       if (app.sel !== t.index) { app.sel = t.index; app.sound('menuMove'); }
     };
     app.click = (t) => {
+      app.laterHint = false;
       if (!t) return false;
       if (app.screen === 'playing') {
         const g = app.game();
@@ -271,6 +329,13 @@
       if (t.kind === 'close') { if (!app.settings || app.screen !== 'home_base') return false; closeSettings(); return true; }
       if (app.screen === 'home_base' && (app.settings || ['reset_progress', 'sound', 'fullscreen', 'controls'].includes(t.id)) &&
         (t.kind !== 'item' || !app.items().some((i) => i.id === t.id))) return false;
+      if (t.kind === 'later' || t.kind === 'welcome') {
+        if (app.screen !== 'home_base') return false;
+        if (t.kind === 'welcome') { const was = !!app.welcome; app.welcome = null; return was; }
+        if (!app.laterTabs().includes(t.id)) return false;
+        app.sound('deny'); app.laterHint = true;
+        return true;
+      }
       if (t.kind === 'station') {
         if (app.screen !== 'home_base' || !app.tabs().includes(t.id)) return false;
         app.sel = indexOf(t.id); activate(t.id, null);
@@ -295,6 +360,7 @@
     const DOUBLE_MS = 500, DOUBLE_PX = 6;
     app.press = (t, x = 0, y = 0, now = 0, count = 1) => {
       down = null;
+      if (!t) app.laterHint = false;
       if (last && last.changed && last.screen === screenId) {
         const near = Math.hypot(x - last.x, y - last.y) <= DOUBLE_PX;
         if ((count > 1 || (near && now - last.at <= DOUBLE_MS))) {
@@ -348,16 +414,35 @@
       persist();
       return true;
     }
-    const firstRow = () => app.tabs().length + (app.trades && (app.tab === 'journal' || app.tab === 'loadout') ? 1 : 0);
+    const firstRow = () => app.tabs().length + (inTrades() ? app.tradeList.groups.length : app.trades && (app.tab === 'journal' || app.tab === 'loadout') ? 1 : 0);
+    // Focus stays on a chip, tab or footer button; from a row it moves to the new list's first row.
+    function changeChip(fn) {
+      const it = app.items()[app.sel];
+      if (!fn(app.filterList())) return;
+      app.sound('menuMove'); app.flash = null; app.buyPress = null;
+      app.sel = it && it.at === undefined ? indexOf(it.id) : firstRow();
+    }
+    // MY-77: the wheel scrolls the open list and keeps focus on a visible row.
+    app.wheel = (n) => {
+      if (app.screen !== 'home_base' || app.settings || app.playPress || !n) return false;
+      app.laterHint = false;
+      const f = app.filterList();
+      if (!f || !f.scroll(n)) return false;
+      const it = app.items()[app.sel];
+      if (it && it.at !== undefined) app.sel = firstRow() + Math.max(f.top, Math.min(f.top + f.visible - 1, it.at));
+      app.hover = null;
+      return true;
+    };
     // MY-71: Beacon and Enchant open on the first row that can be bought.
     function defaultRow() {
       const s = app.save, EN = M.TUNING.progression.enchants, first = firstRow();
+      if (inTrades()) return first + Math.max(0, app.tradeList.ids().findIndex(canBuyTrade));
       if (app.tab !== 'beacon') return first;
       const i = app.activeTab() === 'enchant' ? EN.tablePool.findIndex((id) => !s.enchants.includes(id) && s.emeralds >= EN.tableCost)
         : PR.UPGRADES.findIndex((id) => { const c = PR.nextCost(s.beacon, id); return c !== null && s.emeralds >= c; });
       return first + Math.max(0, i);
     }
-    const pressedBuy = (id, cost) => { app.buyPress = { id, cost, ticks: PRESS_TICKS }; app.flash = { id, age: 0, ticks: M.ticks(0.3) }; app.floatBalance(-cost); };
+    const pressedBuy = (id, cost) => { app.welcome = null; app.buyPress = { id, cost, ticks: PRESS_TICKS }; app.flash = { id, age: 0, ticks: M.ticks(0.3) }; app.floatBalance(-cost); };
     // One shared line for hazards and boss patterns, the first time an open arena with them is focused.
     function hazardLine() {
       const a = app.choice.arena;
@@ -387,6 +472,9 @@
       app.view = 'beacon';
       app.page = 1; app.journalReveal = false; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements';
       app.reveal = reveal('homeBase') ? 'SPEND EMERALDS ON BEACON UPGRADES' : null;
+      app.welcome = app.reveal ? { from: app.homeFrom } : null;
+      app.tradeList.reset();
+      clearBadge(app.activeTab());
       go('home_base', defaultRow());
     }
     app.pickTicks = 0;
@@ -399,7 +487,7 @@
     }
     function closeHome() {
       const from = app.homeFrom || 'title';
-      app.homeFrom = null; app.reveal = null; app.journalReveal = false; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements';
+      app.homeFrom = null; app.reveal = null; app.welcome = null; app.journalReveal = false; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements';
       go(from);
       app.sel = indexOf('home_base');
     }
@@ -427,7 +515,8 @@
         else if (id === 'reset_progress') return;
         const was = app.tab + ':' + app.view;
         run(id, code);
-        if (app.tab + ':' + app.view !== was) { app.reveal = null; app.flash = null; }
+        if (app.tab + ':' + app.view !== was) { app.reveal = null; app.flash = null; app.welcome = null; }
+        if (app.screen === 'home_base') clearBadge(app.activeTab());
         return;
       }
       run(id, code);
@@ -448,9 +537,10 @@
       }
       if (app.screen === 'home_base' && inTrades() && id.startsWith('trade_')) {
         const it = app.items().find((x) => x.id === id);
-        if (it && CO.buy(app.save, it.trade)) { persist(); app.sound('purchase'); app.sel = indexOf(id); } else app.sound('deny');
+        if (it && CO.buy(app.save, it.trade)) { persist(); app.sound('purchase'); app.sel = indexOf(id); pressedBuy(id, CO.cost(it.trade)); } else app.sound('deny');
         return;
       }
+      if (app.screen === 'home_base' && app.filterList() && id.startsWith('chip_')) { changeChip((f) => f.select(id.slice(5))); return; }
       if (app.screen === 'home_base' && id.startsWith('table_')) {
         if (M.Variety.buyTable(app.save, id.slice(6))) { persist(); app.sound('purchase'); pressedBuy(id, M.TUNING.progression.enchants.tableCost); } else app.sound('deny');
         return;
@@ -472,14 +562,14 @@
             app.loadoutReveal = reveal(app.lsection); app.sound('menuMove'); }
           app.sel = firstRow(); break;
         case 'trades':
-          if (app.tab !== 'trades') { app.tab = 'trades'; app.journalReveal = false; app.loadoutReveal = false; app.section = 'advancements'; app.page = 1; app.tradesReveal = reveal('trades'); app.sound('tab'); }
-          app.sel = firstRow(); break;
+          if (app.tab !== 'trades') { app.tab = 'trades'; app.journalReveal = false; app.loadoutReveal = false; app.section = 'advancements'; app.page = 1; app.tradeList.reset(); app.tradesReveal = reveal('trades'); app.sound('tab'); }
+          app.sel = defaultRow(); app.tradeList.reveal(app.sel - firstRow()); break;
         case 'journal':
           if (app.tab !== 'journal') { app.tab = 'journal'; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.page = 1; app.journalReveal = reveal('journal'); app.sound('tab'); }
           app.sel = firstRow(); break;
         case 'section_label': stepSection(1); break;
-        case 'journal_prev': case 'trades_prev': case 'cosmetics_prev': turnPage(-1); break;
-        case 'journal_next': case 'trades_next': case 'cosmetics_next': turnPage(1); break;
+        case 'journal_prev': case 'cosmetics_prev': turnPage(-1); break;
+        case 'journal_next': case 'cosmetics_next': turnPage(1); break;
         case 'vitality': case 'recovery': case 'reach': case 'focus': {
           const cost = PR.nextCost(app.save.beacon, id);
           if (PR.buy(app.save, id)) { persist(); app.sound('purchase'); pressedBuy(id, cost); } else app.sound('deny');
@@ -487,7 +577,7 @@
         }
         case 'reset_beacon': {
           const back = PR.resetBeacon(app.save);
-          if (back > 0) { persist(); app.sound('menuMove'); app.flash = null; app.floatBalance(back); app.sel = firstRow(); }
+          if (back > 0) { persist(); app.sound('menuMove'); app.flash = null; app.floatBalance(back); app.sel = firstRow(); armed = new Set(SHOPS); clearBadge(app.activeTab()); }
           break;
         }
         case 'reset_progress': go('reset_confirm'); break;
@@ -605,6 +695,7 @@
 
       for (const k of pressed) {
         const act = K[k];
+        app.laterHint = false;
         const items = app.items();
         if (!items.length) break;
         if (app.screen === 'home_base' && k === 'KeyP') {
@@ -651,6 +742,13 @@
           if (onRow) app.sel = indexOf(next);
           continue;
         }
+        const fl = app.screen === 'home_base' ? app.filterList() : null;
+        if (fl && (k === 'KeyZ' || k === 'KeyC')) { app.hover = null; changeChip((f) => f.step(k === 'KeyZ' ? -1 : 1)); continue; }
+        if (fl && (act === 'left' || act === 'right') && items[app.sel].chip) {
+          const chips = items.filter((i) => i.chip), i = chips.indexOf(items[app.sel]);
+          app.sel = indexOf(chips[(i + (act === 'left' ? -1 : 1) + chips.length) % chips.length].id); app.sound('menuMove');
+          continue;
+        }
         if (app.screen === 'home_base' && app.trades && (app.tab === 'journal' || app.tab === 'loadout') && (k === 'KeyZ' || k === 'KeyC')) { stepSection(k === 'KeyZ' ? -1 : 1); continue; }
         if (app.screen === 'home_base' && (act === 'left' || act === 'right')) {
           const id = items[app.sel].id;
@@ -674,6 +772,7 @@
           const at = rows.findIndex((r) => r.ids.includes(items[app.sel].id)), col = rows[at].ids.indexOf(items[app.sel].id);
           const to = rows[(at + (act === 'up' ? -1 : 1) + rows.length) % rows.length];
           app.sel = indexOf(to.key === 'tabs' ? app.activeTab() : to.key === 'footer' ? 'back' : to.ids[Math.min(col, to.ids.length - 1)]); app.sound('menuMove');
+          if (fl && items[app.sel].at !== undefined) fl.reveal(items[app.sel].at);
           continue;
         }
         const row = app.screen === 'victory' || app.screen === 'enchant' || app.screen === 'reset_confirm' || (app.screen === 'gameover' && !!app.runEnd);
@@ -704,6 +803,7 @@
         victoryTime: app.victoryTicks / E.tickHz, finished: app.finished,
         runEnd: app.runEnd ? { emeralds: app.runEnd.emeralds, paid: app.runEnd.paid, rewards: app.runEnd.rewards, unlocks: app.runEnd.unlocks.map((u) => u.id) } : null,
         progress: JSON.parse(JSON.stringify({ runs: app.save.runs, emeralds: app.save.emeralds, beacon: app.save.beacon, medals: app.save.medals, arenas: app.save.arenas, stats: app.save.stats, revealed: app.save.revealed, enchants: app.save.enchants, advancements: app.save.advancements, loadout: app.save.loadout, cosmetics: app.save.cosmetics })),
+        laterTabs: app.laterTabs(), badges: app.screen === 'home_base' ? app.badges() : [], welcome: app.welcome ? app.welcome.from : null, chip: app.tradeList.chip, scroll: app.tradeList.top,
         trades: app.trades, section: app.section, lsection: app.lsection, tradesReveal: app.tradesReveal,
         journal: app.journal, page: app.page, pageIds: app.pageIds(), journalReveal: app.journalReveal, loadoutReveal: app.loadoutReveal, pearlReveal: app.screen === 'arenas' ? app.pearlReveal : null, hazardReveal: app.screen === 'arenas' ? app.hazardReveal : null,
         pickTime: app.pickTicks / E.tickHz, pickReveal: app.pickReveal,
@@ -720,6 +820,7 @@
   }
   M.createApp = createApp;
   M.HOME_HINTS = HINTS;
+  M.FilterList = { create: createFilterList, createWheel: createListWheel };
 
   if (isNode) module.exports = M;
 })();

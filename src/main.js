@@ -70,8 +70,13 @@
   window.addEventListener('keyup', (e) => { if (input.keyUp(e.code)) e.preventDefault(); });
   window.addEventListener('pointerdown', () => sound.start());
   // MY8 mouse wheel: down = next, up = previous, one slot per notch; only during play.
-  const wheel = M.Weapons.createWheel();
+  const wheel = M.Weapons.createWheel(), listWheel = M.FilterList.createWheel();
   window.addEventListener('wheel', (e) => {
+    if (app && (app.screen === 'home_base' || app.screen === 'reset_confirm')) {
+      e.preventDefault(); wheel.reset();
+      if (app.wheel(listWheel(e.deltaY, e.deltaMode))) app.hoverAt(target(e));
+      return;
+    }
     const g = app && app.game();
     const live = app && app.screen === 'playing' && g && g.state === 'playing';
     if (live || e.target === canvas) e.preventDefault();

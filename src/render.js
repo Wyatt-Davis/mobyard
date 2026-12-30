@@ -1127,7 +1127,16 @@
         const S = A39.stations, now = Date.now();
         const blit = (p) => { if (p) g2.drawImage(images[p.file], M.UI.stationFrame(p, now) * p.w, 0, p.w, p.h, ox + p.x, oy + p.y, p.w, p.h); };
         const cut = (k, r) => { const p = A39.pieces[k]; slice(images[p.file], ox + r.x, oy + r.y, r.w, r.h, p.slice); };
-        for (const st of M.UI.stations(app)) {
+        for (const st of M.UI.yardStations(app)) {
+          if (st.locked) {
+            blit(st.sprite);
+            rect(st.x, st.y, st.w, st.h, 'rgba(16,12,24,0.59)');
+            const lock = images[A27.pieces.lock.file];
+            g2.drawImage(lock, ox + st.x + ((st.w - lock.width) >> 1), oy + st.y + ((st.h - lock.height) >> 1));
+            cut(S.sign.pieces.locked, st.sign);
+            text(st.label, ox + st.sign.x + 4, oy + st.sign.y + 2, 'skb', 8, A39.pieces[S.sign.pieces.locked].text_color);
+            continue;
+          }
           const on = st.id === current, hot = !on && (hovered === st.id || sel === st.id);
           blit(st.sprite); blit(st.sparkles);
           if (on || hot) cut(on ? S.brackets.selected : S.brackets.hover, st);
@@ -1135,8 +1144,25 @@
           const k = on ? S.sign.pieces.selected : S.sign.pieces.normal;
           cut(k, st.sign);
           text(st.label, ox + st.sign.x + 4, oy + st.sign.y + 2, 'skb', 8, A39.pieces[k].text_color);
+          if (!on && badges.includes(st.id)) q39(S.badge.piece, st.badge.x, st.badge.y);
+        }
+        const W = M.UI.welcomeCard(app);
+        if (W) {
+          rect(W.x + 2, W.y + 2, W.w, W.h, W.shadow);
+          rect(W.x, W.y, W.w, W.h, W.fill, W.border);
+          rect(W.x + 1, W.y + 1, W.w - 2, W.h - 2, W.fill, W.inner);
+          for (const l of W.lines) text(l.text, ox + W.x + W.w / 2, oy + W.y + l.dy, l.font, 8, l.color, 'center');
+          if (W.arrow) {
+            const { x, y, h } = W.arrow, head = 7;
+            for (const [c, p] of [[INK, 1], [GOLD, 0]]) {
+              for (let d = 0; d + 16 < h - head; d += 14) rect(x - 1 - p, y + d - p, 3 + 2 * p, 8 + 2 * p, c);
+              rect(x - 2 - p, y + h - head - 12 - p, 5 + 2 * p, 12 + 2 * p, c);
+              for (let i = 0; i < head; i++) rect(x - (head - 1 - i) - p, y + h - head + i - p, 2 * (head - 1 - i) + 1 + 2 * p, 1 + 2 * p, c);
+            }
+          }
         }
       };
+      const badges = app.badges ? app.badges() : [];
       for (const e of frameEls.concat(M.UI.homePanel(app))) {
         if (trades && ((e.id === A31.reveal.id && !app.tradesReveal) || (e.id === A31.reveal.hint && app.tradesReveal))) continue;
         if (e.type === 'section_switch') {
@@ -1215,6 +1241,26 @@
           say(e.status, st.status, st.status_color);
           if (shown(e.check, R.state)) q30(e.check.piece, e.check.x, e.check.y);
           if (shown(e.unknown_hint, R.state)) say(e.unknown_hint, e.unknown_hint.text, st.count_color);
+          continue;
+        }
+        if (e.type === 'chip') {
+          const c = M.UI.chipLook(e, sel === e.id);
+          slice(images[c.file], ox + e.x, oy + e.y, e.w, e.h, c.slice);
+          text(e.text, ox + e.x + e.w / 2, oy + e.y + 5, 'skb', 8, c.color, 'center');
+          if (e.badge) q39('badge', e.x + e.w - 6, e.y - 3);
+          continue;
+        }
+        if (e.type === 'scrollbar') { rect(e.x, e.y, e.w, e.h, e.track, e.border); rect(e.thumb.x, e.y + 1, e.thumb.w, e.h - 2, e.fill); continue; }
+        if (e.type === 'shop_row') {
+          const U = M.UI.TRADE, I = M.UI.tradeView(s, e.item, sel === e.id, app.buyPress, e.id);
+          rect(e.x, e.y, e.w, e.h, I.fill, I.border, I.thick);
+          if (I.stripe) rect(e.x + 1, e.y + 1, 2, e.h - 2, I.stripe);
+          const fl = M.UI.flashAlpha(app.flash, e.id);
+          if (fl > 0) { g2.fillStyle = 'rgba(255,236,160,' + fl.toFixed(3) + ')'; g2.fillRect(ox + e.x + I.thick, oy + e.y + I.thick, e.w - 2 * I.thick, e.h - 2 * I.thick); }
+          g2.drawImage(images[I.icon], ox + e.x + U.icon.dx, oy + e.y + U.icon.dy);
+          text(I.name, ox + e.x + U.name.dx, oy + e.y + U.name.dy, 'skb', 8, I.nameColor);
+          text(I.sub, ox + e.x + U.sub.dx, oy + e.y + U.sub.dy, 'skb', 8, I.subColor);
+          drawBuy(I.button, ox + U.button.x, oy + e.y + U.button.dy);
           continue;
         }
         if (e.type === 'trade_row') {
@@ -1314,9 +1360,11 @@
       }
       // Tabs go over the panel so the active one joins it.
       for (const e of frameEls) {
+        if (e.type === 'later_tab') { q39(A39.tabs[e.id].locked.piece, e.x, e.y); continue; }
         if (e.type !== 'tab') continue;
         const T = A39.tabs[e.id], on = current === e.id, focus = sel === e.id;
         q39((on ? T.selected : focus || hovered === e.id ? T.hover : T.normal).piece, e.x, e.y);
+        if (!on && badges.includes(e.id)) q39('badge', e.x + 62, 49);
         if (on && focus) {
           g2.fillStyle = GOLD;
           g2.fillRect(ox + e.x + 1, oy + e.y + 1, e.w - 2, 1); g2.fillRect(ox + e.x + 1, oy + e.y + 2, 1, e.h - 2); g2.fillRect(ox + e.x + e.w - 2, oy + e.y + 2, 1, e.h - 2);

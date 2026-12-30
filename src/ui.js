@@ -54,10 +54,7 @@
     }
     if (dressed(app)) { const S = M.ART.loadout_a33.sections; return loadoutRows(M.ART.loadout_a27.elements).map((e) => (e.id === 'loadout_note' ? S.loadout_note : e)).concat(S.switcher); }
     if (inLoadout(app)) return loadoutRows(M.ART.loadout_a27.elements);
-    if (inTrades(app)) {
-      const T = M.ART.trades_a31, at = T.elements.findIndex((e) => e.id === T.reveal.hint) + 1;
-      return T.elements.slice(0, at).concat(T.pages[(app.page || 1) - 1].elements, T.elements.slice(at));
-    }
+    if (inTrades(app)) return tradesPanel(app);
     if (sectioned(app)) {
       const J = M.ART.journal_a30, s = app.section || J.sections.default;
       if (s === 'advancements') return M.ART.journal_a24.elements.concat(J.sections.switcher);
@@ -67,6 +64,9 @@
     if (inJournal(app)) return M.ART.journal_a24.elements;
     const kind = app.table && app.view === 'table' ? 'enchant' : 'beacon', list = shopPanel(kind);
     if (kind !== 'beacon' || !app.save || M.Progression.spent(app.save.beacon) > 0) return list;
+    // MY-79: nothing spent and nothing affordable.
+    if (app.save.emeralds < cheapest()) return shopPanels.poor || (shopPanels.poor = list.filter((e) => e.id !== 'reset_beacon' && e.id !== 'beacon_note')
+      .map((e) => (e.id === 'beacon_refund' ? Object.assign({}, e, { y: 312, text: 'CLEAR WAVES AND BEAT BOSSES FOR EMERALDS.' }) : e)));
     // MY-73: nothing spent, so no reset.
     return shopPanels.fresh || (shopPanels.fresh = list.filter((e) => e.id !== 'reset_beacon').map((e) => (e.id === 'beacon_refund' ? Object.assign({}, e, { text: 'POWERS START FROM YOUR NEXT RUN.' })
       : e.id === 'beacon_note' ? Object.assign({}, e, { text: 'RESET IT LATER FOR A FULL REFUND.' }) : e)));
@@ -167,6 +167,78 @@
     ]);
   }
   const activeTab = (app) => (app.tab === 'beacon' && app.table && app.view === 'table' ? 'enchant' : app.tab);
+  const cheapest = () => Math.min(...M.Progression.UPGRADES.map((id) => M.Progression.nextCost({}, id)));
+  // MY-79: the first-visit card.
+  const CARD = { x: 32, y: 60, w: 216, h: 48, fill: INK, border: GOLD, inner: '#6a5a2a', shadow: '#0a080e', arrow: { x: 209, y: 113, h: 136 } };
+  function welcomeCard(app) {
+    if (!app.welcome || !app.save) return null;
+    const s = app.save, PR = M.Progression, n = s.emeralds;
+    const can = PR.UPGRADES.some((id) => { const c = PR.nextCost(s.beacon, id); return c !== null && n >= c; });
+    const gems = n + (n === 1 ? ' EMERALD.' : ' EMERALDS.');
+    const lines = can ? [(app.welcome.from === 'title' ? 'YOU HAVE ' : 'YOU BROUGHT BACK ') + gems, 'SPEND THEM AT THE BEACON.']
+      : ['CLEAR WAVES AND BEAT BOSSES', 'FOR EMERALDS. POWERS FROM ' + cheapest() + '.'];
+    return Object.assign({}, CARD, { kind: can ? 'spend' : 'earn', arrow: can ? CARD.arrow : null,
+      lines: [{ text: 'WELCOME HOME!', dy: 7, font: 'ps', color: GOLD }, { text: lines[0], dy: 21, font: 'skb', color: CREAM }, { text: lines[1], dy: 33, font: 'skb', color: GREEN }] });
+  }
+  // MobyardSilk 8 advances, so chip labels fit the same way everywhere.
+  const ADV = {};
+  for (const [w, cs] of Object.entries({ 7: 'ABCDGHJKOPQRSU023456789?&', 6: 'EFLTZ1/-=', 4: "I .:!'", 8: 'MNVWXY+%', 5: ',()' })) for (const c of cs) ADV[c] = +w;
+  const silkWidth = (t) => [...String(t)].reduce((n, c) => n + (ADV[c] || 7), 0);
+  // MY-77: shared chips and scrolling list layout.
+  function chipGrid(groups, { x = 274, y = 110, w = 80, cols = 4, label = (g) => g.label, count = () => null, badge = () => false, chip } = {}) {
+    const C = M.ART.home_a39.chip;
+    return groups.map((g, i) => {
+      const name = label(g), n = count(g), full = n ? name + ' ' + n : name;
+      return { type: 'chip', id: 'chip_' + g.id, chip: g.id, x: x + (i % cols) * (w + C.gap), y: y + Math.floor(i / cols) * (C.h + C.gap), w, h: C.h,
+        text: silkWidth(full) > w - 8 ? name : full, on: g.id === chip, badge: !!badge(g) };
+    });
+  }
+  function chipLook(e, focus, hover) {
+    const st = e.on ? (focus ? 'selected_focused' : 'selected') : focus ? 'focused' : hover ? 'hover' : 'normal';
+    const P = M.ART.home_a39.pieces[M.ART.home_a39.chip.states[st]];
+    return { state: st, file: P.file, slice: P.slice, color: P.text_color, background: P.background };
+  }
+  function listRows(f, { x = 274, y = 152, w = 332, h = 26, step = 29, type = 'list_row', prefix = 'row_' } = {}) {
+    return f.shown().map((item, i) => ({ type, id: prefix + (f.top + i + 1), item, x, y: y + i * step, w, h }));
+  }
+  function listBar(f, { x = 274, y = 312, w = 332 } = {}) {
+    if (!f.scrolls()) return [];
+    const text = f.label(), bx = x + Math.max(126, silkWidth(text) + 12), bw = x + w - bx, n = f.ids().length;
+    const tw = Math.round((bw - 2) * f.visible / n);
+    return [{ type: 'text', id: 'list_showing', x, y, align: 'left', font: SILK, size: 8, color: BODY, background: INK, text },
+      { type: 'scrollbar', id: 'list_bar', x: bx, y: y + 1, w: bw, h: 5, thumb: { x: bx + 1 + Math.round((bw - 2 - tw) * f.top / f.max()), w: tw }, track: '#0e0c12', border: '#4a4258', fill: '#bfb4a0' }];
+  }
+  const TRADE = { icon: { dx: 8, dy: 5 }, name: { dx: 30, dy: 5 }, sub: { dx: 30, dy: 15, max: 190 }, button: { x: 500, dy: 4 } };
+  const SHORT = { cape_red: '{goal} MOBS IN ONE TNT BLAST', banner_underwater: 'FINISH UNDERWATER BESTIARY', banner_overworld: 'FINISH OVERWORLD BESTIARY' };
+  function tradeView(save, id, focus = false, press = null, rowId = null) {
+    const C = M.Cosmetics, R = tradeRow(save, id), D = M.ART.trades_a31.items[id];
+    const later = R.base === 'coming_later', locked = later || R.base === 'earned_locked';
+    const state = later ? 'locked' : { earned_locked: 'locked', cant_afford: 'too_expensive' }[R.base] || R.base, st = ROW_STATES[state];
+    const held = press && rowId && press.id === rowId ? press : null;
+    const button = held ? buyButton({ cost: held.cost, pressed: true }) : buyButton({ cost: R.cost || 0, emeralds: save.emeralds, owned: R.owned && !later, locked, focus });
+    const sub = later ? M.ART.trades_a31.row_states.coming_later.status : R.owned ? (C.DECOR.includes(id) ? 'YOURS. PLACE IT IN LOADOUT' : 'YOURS. WEAR IT IN LOADOUT')
+      : locked ? (SHORT[id] ? fillT({ template: SHORT[id], sources: D.requirement.sources }) : R.detail) : 'COSMETIC ONLY';
+    const icon = locked ? M.ART.loadout_a33.pieces[M.ART.loadout_a33.items[id].locked_icon].file : M.ART.trades_a31.pieces[R.icon].file;
+    return { id, state, later, name: R.name, icon, sub, subColor: locked ? '#ffc4b0' : BODY, button, fill: focus ? ROW_FOCUS.fill : st.fill, border: focus ? ROW_FOCUS.border : st.border,
+      thick: focus ? 2 : 1, stripe: focus ? null : st.stripe || null, nameColor: focus ? ROW_FOCUS.name : CREAM };
+  }
+  function tradesPanel(app) {
+    const C = M.Cosmetics, T = M.ART.trades_a31, s = app.save || { emeralds: 0, cosmetics: [] }, own = s.cosmetics || [];
+    const f = app.tradeList || M.FilterList.create(C.KINDS.map((k) => ({ id: k, label: k.toUpperCase(), ids: C.PAGES.flat().filter((id) => C.ITEMS[id].kind === k) })));
+    if (!app.tradeList) { if (app.chip) f.select(app.chip); f.scroll(app.scroll || 0); }
+    const t = (id, x, y, text, color, more) => Object.assign({ type: 'text', id, x, y, align: 'left', font: SILK, size: 8, color, background: INK, text }, more);
+    const first = T.elements.find((e) => e.id === T.reveal.id);
+    const owned = (g) => g.ids.filter((id) => own.includes(id)).length + '/' + g.ids.length;
+    const can = (g) => g.ids.some((id) => C.cost(id) !== null && !own.includes(id) && s.emeralds >= C.cost(id));
+    return [{ type: 'image', piece: 'panel_tab', x: 264, y: 72 }, t('trades_heading', 274, 83, 'TRADES', GOLD, { font: PRESS }),
+      t('trades_owned', 606, 84, 'OWNED {owned}/{total}', CREAM, { align: 'right' }),
+      t(T.reveal.id, 274, 96, first.text, first.color), t(T.reveal.hint, 274, 96, 'BUY LOOKS WITH EMERALDS. SOME ARE EARNED.', BODY),
+      ...chipGrid(f.groups, { chip: f.chip, count: owned, badge: can }), ...listRows(f, { type: 'shop_row', prefix: 'trade_' }),
+      { type: 'image', piece: 'divider_tab', x: 274, y: 302 },
+      ...(f.scrolls() ? [...listBar(f), t('trades_note', 274, 324, 'LOOKS NEVER CHANGE YOUR STATS.', MUTE)]
+        : [t('trades_note', 274, 312, 'LOOKS NEVER CHANGE YOUR STATS.', BODY), t('trades_badge_note', 274, 324, 'RED ! = SOMETHING YOU CAN BUY NOW', MUTE)])];
+  }
+  const laterOf = (app) => (app.laterTabs ? [].concat(app.laterTabs()) : []);
   const tabsOf = (app) => (app.tabs ? app.tabs() : ['beacon', ...(app.table ? ['enchant'] : []), ...(app.journal ? ['journal'] : [])]);
   // MY-74 / MY-75: yard stations from home_a39.stations. Sign text widths are MobyardSilk 8 advances, fixed so hit and drawn rects match.
   const SIGN_TEXT_W = { beacon: 42, enchant: 49, loadout: 47, trades: 40, journal: 49 };
@@ -183,12 +255,15 @@
       return { id, label: s.sign.text, x, y, w, h,
         sprite: typeof sp === 'object' ? piece(sp.piece, sp.x, sp.y) : null, sparkles: sk ? piece(sk.piece, sk.x, sk.y) : null,
         marker: piece(S.marker.piece, x + (w >> 1) - 4, y - 9), badge: { x: x + w - 6, y: y - 4, w: 9, h: 9 },
-        sign: { x: s.sign.cx - ((tw + 8) >> 1), y: s.sign.y, w: tw + 9, h: S.sign.h } };
+        sign: { x: s.sign.cx - ((tw + 8) >> 1), y: s.sign.y, w: tw + 9, h: S.sign.h },
+        later: { id, label: S.sign.locked_text, locked: true, x, y, w, h, sprite: typeof sp === 'object' ? piece(sp.piece, sp.x, sp.y) : null, sign: { x: s.sign.cx - 20, y: s.sign.y, w: 41, h: S.sign.h } } };
     }));
   }
   const stations = (app) => { const tabs = tabsOf(app); return allStations().filter((s) => tabs.includes(s.id)); };
   // The station or tab under the mouse lights both.
   const hoverTab = (app) => { const m = /^(?:station|item):(\w+)$/.exec(app.hover || ''); return m && tabsOf(app).includes(m[1]) ? m[1] : null; };
+  // Open stations plus LATER ones, in draw order.
+  const yardStations = (app) => { const tabs = tabsOf(app), later = laterOf(app); return allStations().filter((s) => tabs.includes(s.id) || later.includes(s.id)).map((s) => (tabs.includes(s.id) ? s : s.later)); };
   const stationFrame = (p, now) => (p.frames > 1 ? Math.floor(now / p.ms) % p.frames : 0);
   // MY-73: shared balance float, rising from just under the balance.
   function balanceFloat(f, bal) {
@@ -226,7 +301,8 @@
   function homeFrame(app) {
     const base = frameElements();
     const S = M.ART.home_a39.tab_strip, tabs = tabsOf(app);
-    const placed = S.order.filter((t) => tabs.includes(t)).map((t, i) => ({ type: 'tab', id: t, label: t.toUpperCase(), x: S.x + i * S.step, y: S.y, w: S.w, h: S.h }));
+    const later = laterOf(app);
+    const placed = S.order.filter((t) => tabs.includes(t) || later.includes(t)).map((t, i) => ({ type: tabs.includes(t) ? 'tab' : 'later_tab', id: t, label: tabs.includes(t) ? t.toUpperCase() : 'LATER', x: S.x + i * S.step, y: S.y, w: S.w, h: S.h }));
     const at = base.findIndex((e) => e.type === 'tab');
     return base.slice(0, at).concat(placed, base.slice(at).filter((e) => e.type !== 'tab'));
   }
@@ -345,7 +421,7 @@
     const end = top - 3, by = end - 5 - back.h, dy = Math.floor((rows + by) / 2);
     return { ox, oy, x, y: oy + top, w: S.w, h: S.h, compact: true, back: by - back.y, divider: dy - div.y, panelH: end - panel.y };
   }
-  const HOME_TYPES = ['menu_item', 'tab', 'upgrade_row', 'beacon_row', 'view_switch', 'enchant_row', 'adv_row', 'page_button', 'loadout_item', 'section_switch', 'mastery_row', 'mob_row', 'trade_row', 'cosmetic_item'];
+  const HOME_TYPES = ['menu_item', 'tab', 'upgrade_row', 'chip', 'shop_row', 'beacon_row', 'view_switch', 'enchant_row', 'adv_row', 'page_button', 'loadout_item', 'section_switch', 'mastery_row', 'mob_row', 'trade_row', 'cosmetic_item'];
   function areas(app, L) {
     const art = M.ART, out = [];
     const items = app.items();
@@ -367,12 +443,14 @@
           out.push({ kind: 'section', index: items.findIndex((it) => it.id === 'section_label'), id: e.id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h });
           continue;
         }
+        if (e.type === 'later_tab') { out.push({ kind: 'later', part: 'tab', index: Math.max(0, app.sel || 0), id: e.id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h }); continue; }
         if (!HOME_TYPES.includes(e.type)) continue;
         out.push({ kind: 'item', index: items.findIndex((it) => it.id === e.id), id: e.id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h });
       }
       if (app.screen === 'home_base' && !settingsOpen(app)) {
-        for (const s of stations(app)) for (const [part, r] of [['station', s], ['sign', s.sign]])
-          out.push({ kind: 'station', part, index: items.findIndex((it) => it.id === s.id), id: s.id, x: L.arenaX + r.x, y: L.arenaY + r.y, w: r.w, h: r.h });
+        if (app.welcome) out.push({ kind: 'welcome', index: Math.max(0, app.sel || 0), id: 'welcome', x: L.arenaX + CARD.x, y: L.arenaY + CARD.y, w: CARD.w, h: CARD.h });
+        for (const s of yardStations(app)) for (const [part, r] of [['station', s], ['sign', s.sign]])
+          out.push({ kind: s.locked ? 'later' : 'station', part, index: s.locked ? Math.max(0, app.sel || 0) : items.findIndex((it) => it.id === s.id), id: s.id, x: L.arenaX + r.x, y: L.arenaY + r.y, w: r.w, h: r.h });
       }
     } else if (app.screen === 'arenas' || app.screen === 'upgrades') {
       const S = app.screen === 'arenas' ? M.UI.arenaSelect(art, app) : art.upgrades_screen;
@@ -442,6 +520,6 @@
       effectColor: !F ? C.effect.idle_color : F.base === 'disabled' ? C.effect.disabled_color : C.effect.color };
   }
   const PEARL_REVEAL = { iconX: 32, iconY: 24, x: 46, y: 26 };
-  M.UI = { HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, loadoutRows, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  M.UI = { HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, loadoutRows, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();
