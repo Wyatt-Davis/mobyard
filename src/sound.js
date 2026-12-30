@@ -88,6 +88,8 @@
   const KEY_SOUNDS = ['sfx.heroHurt', 'sfx.unlock', 'sfx.weaponDrop', 'sfx.levelUp', 'sfx.waveStart', 'sfx.waveClear', 'sfx.enchantOffer', 'sfx.enchant'];
   const isKey = (k) => k.startsWith('ui.') || KEY_SOUNDS.includes(k);
   const JINGLE_GAIN = 1 / 1.4; // the music bus runs at 1.4 at the default 70%
+  // MY-130 (A23-A31): caps in seconds and the short fade of every cut.
+  const CAP = { 'sfx.burn': 0.8, 'sfx.fireball': 0.6 }, MOST = { 'sfx.burn': 2 }, CUT = 0.05;
   const mobKind = (game, d) => { const m = game && game.mobs && game.mobs.find((q) => q.id === d.id); return (m && m.kind) || d.type || null; };
   // Every audio key an event plays, as [key, rate] pairs.
   function route(type, d = {}, game = null) {
@@ -106,13 +108,13 @@
       case 'tridentReturn': return [['sfx.tridentReturn', 1]];
       case 'projectileStop': return d.reason === 'block' ? [['sfx.arrowThud', 1]] : [];
       case 'mobHit': return [['sfx.hit', 1]];
-      case 'mobKilled': { const k = mobKind(game, d); return [['sfx.poof', 1]].concat(k === 'creeper' ? [] : voice(k)); }
+      case 'mobKilled': { const k = mobKind(game, d); return [['sfx.poof', 1]].concat(k === 'creeper' ? [] : voice(k), k === 'drowned' ? [['sfx.splash', 1]] : []); }
       case 'heroHurt': return [['sfx.heroHurt', 1]];
       case 'explosion': return [['sfx.explosion', 1]];
       case 'fuseStart': return [['sfx.hiss', 1]];
-      case 'skeletonShoot': { const k = mobKind(game, d); return k === 'blaze' ? [['sfx.fireball', 1]] : k === 'shulker' ? [['sfx.shulkerShot', 1]] : [['sfx.bow', 0.9]]; }
-      case 'spawn': { const k = mobKind(game, d); if (d.type === 'ravager') return voice(k); return (k === 'zombie' || k === 'drowned') && ((d.id * 2654435761) >>> 0) % 4 === 0 ? voice(k).concat(k === 'drowned' ? [['sfx.splash', 1]] : []) : []; }
-      case 'ravagerRoar': return [['mob.ravager', 1]];
+      case 'skeletonShoot': { const k = mobKind(game, d); return k === 'guardian' ? [['sfx.beam', 1.2, 0.5]] : k === 'blaze' ? [['sfx.fireball', 1]] : k === 'shulker' ? [['sfx.shulkerShot', 1]] : [['sfx.bow', 0.9]]; }
+      case 'spawn': { const k = mobKind(game, d); if (d.type === 'ravager') return []; return (k === 'zombie' || k === 'drowned') && ((d.id * 2654435761) >>> 0) % 4 === 0 ? voice(k).concat(k === 'drowned' ? [['sfx.splash', 1]] : []) : []; }
+      case 'ravagerRoar': { const k = mobKind(game, d); return VOICE[k] ? voice(k) : [['mob.ravager', 1]]; } // the boss's one arrival voice
       case 'teleport': return [['sfx.teleport', 1]];
       case 'chargeWindup': return [['sfx.chargeWindup', 1]];
       case 'chargeStart': return [['sfx.whoosh', 1]];
@@ -164,7 +166,7 @@
     const warn = opts.warn || ((m) => { try { console.warn(m); } catch (e) { /* none */ } });
     const rand = opts.random || Math.random;
     const s = { ctx: null, master: null, sfxGain: null, musicGain: null, muted: !!opts.muted, started: false, voices: [], last: {}, log: [], noise: null,
-      away: false, live: [], tune: null, volume: { music: 70, sfx: 100 }, manifest: null, manifestState: 'idle', raw: {}, buffers: {}, failed: {}, music: null, track: null, want: null };
+      away: false, live: [], fuses: {}, run: { game: null, status: {}, slow: false }, tune: null, volume: { music: 70, sfx: 100 }, manifest: null, manifestState: 'idle', raw: {}, buffers: {}, failed: {}, music: null, track: null, want: null };
     const gainOf = (k) => s.volume[k] / 100;
     s.start = () => {
       if (s.started) { if (!s.away && s.ctx && s.ctx.state === 'suspended' && s.ctx.resume) s.ctx.resume().catch(() => {}); return; }
@@ -251,7 +253,7 @@
     }
     s.has = (k) => !!s.buffers[k];
 
-    s.play = (name, rate = 1) => {
+    s.play = (name, rate = 1, cap = CAP[name], tag = null) => {
       const key = name, file = s.buffers[key], synth = SOUNDS[name] ? name : synthOf(name);
       const logName = synth || key;
       if ((!file && !synth) || !s.started || s.muted || s.away) return false;
@@ -259,6 +261,7 @@
       // Voices end by their own clock, never by an end handler, so a stopped one can't free another's slot.
       s.live = s.live.filter((v) => v.end > t); s.voices = s.live.map((v) => v.end);
       if (s.last[key] !== undefined && t - s.last[key] < MIN_GAP_MS) return false;
+      if (MOST[key] && s.live.filter((v) => v.key === key).length >= MOST[key]) return false;
       const top = isKey(key);
       if (s.live.length >= MAX_VOICES) {
         const i = top ? s.live.findIndex((v) => !v.top) : -1;
@@ -268,12 +271,33 @@
       }
       s.last[key] = t;
       const r = COMBAT.test(key) ? rate * (0.95 + rand() * 0.1) : rate;
-      const voice = { end: t + (file ? file.duration / r : duration(synth)) * 1000, top, nodes: [] };
+      const full = file ? file.duration / r : duration(synth), len = cap ? Math.min(full, cap) : full;
+      const voice = { key, end: t + len * 1000, top, nodes: [] };
+      if (tag) { for (const k of Object.keys(s.fuses)) if (s.fuses[k].end <= t) delete s.fuses[k]; s.fuses[tag] = voice; }
       s.live.push(voice); s.voices = s.live.map((v) => v.end);
       note(logName, key, file, t);
       if (s.ctx) { if (file) { const vol = (s.manifest.files[key] || {}).volume; voice.nodes.push(playBuffer(file, r, s.sfxGain, LEVEL[key] ? (vol === undefined ? 1 : vol) * LEVEL[key] : vol)); } else if (synth) voice.nodes = synthNote(synth); }
+      if (cap && full > cap) for (const n of voice.nodes) fadeOut(n, s.ctx.currentTime + cap - CUT, !file);
       return true;
     };
+    function fadeOut(n, at, synth) {
+      try {
+        if (synth) { if (n.g.gain.cancelScheduledValues && n.g.gain.setTargetAtTime) { n.g.gain.cancelScheduledValues(at); n.g.gain.setTargetAtTime(0, at, CUT / 4); } }
+        else { n.g.gain.setValueAtTime(n.g.gain.value, at); n.g.gain.linearRampToValueAtTime(0, at + CUT); }
+        n.src.stop(at + CUT);
+      } catch (e) { /* stopped */ }
+    }
+    function cut(tag) {
+      const v = s.fuses[tag];
+      if (!v) return;
+      delete s.fuses[tag];
+      const i = s.live.indexOf(v);
+      if (i < 0 || v.end <= now()) return;
+      s.live.splice(i, 1); s.voices = s.live.map((q) => q.end);
+      for (const n of v.nodes) fadeOut(n, s.ctx.currentTime, !n.src.buffer || n.src.buffer === s.noise);
+    }
+    const cutAll = () => { for (const tag of Object.keys(s.fuses)) cut(tag); };
+    const runOf = (game) => { if (s.run.game !== game) { cutAll(); s.run = { game, status: {}, slow: false }; } return s.run; };
     function note(name, key, file, t) {
       s.log.push({ name, key: key.includes('.') ? key : null, src: file ? 'file' : 'synth', t: Math.round(t) });
       if (s.log.length > 200) s.log.shift();
@@ -367,16 +391,39 @@
       return true;
     };
     s.event = (type, d, game) => {
-      if (type === 'gameOver') { s.jingle('music.gameOver'); return; }
+      if (type === 'gameOver') { cutAll(); s.jingle('music.gameOver'); return; }
       if (type === 'enchantOffer') return; // the app sounds it when the pick opens
-      for (const [k, r] of route(type, d, game)) s.play(k, r);
+      if (game) {
+        const run = runOf(game);
+        if (type === 'status') {
+          // The engine keeps one object per active status and makes a new one when it starts again.
+          const a = d.hero ? game.hero : game.mobs && game.mobs.find((q) => q.id === d.id), e = a && a.status && a.status[d.kind], id = (d.hero ? 'hero' : d.id) + ':' + d.kind;
+          if (e) { if (run.status[id] === e) return; run.status[id] = e; }
+        } else if (type === 'fuseCancel' || type === 'creeperExploded' || type === 'mobKilled') {
+          cut('c' + d.id);
+          if (type !== 'fuseCancel') for (const k of Object.keys(STATUS)) delete run.status[d.id + ':' + k];
+        } else if (type === 'fuseStart') { cut('c' + d.id); s.play('sfx.hiss', 1, undefined, 'c' + d.id); return; }
+        else if (type === 'tntLit') { const T = M.TUNING.tnt; s.play('sfx.fuse', 1, d.chain ? T.chainFuse : T.fuse, 't' + d.id); return; }
+      }
+      for (const [k, r, cap] of route(type, d, game)) s.play(k, r, cap);
     };
-    s.ui = (name) => { const k = UI[name] || name; if (k === 'music.victory') s.jingle(k); else s.play(k); };
-    s.attach = (game) => game.on((type, d) => s.event(type, d, game));
+    s.ui = (name) => { const k = UI[name] || name; if (k === 'music.victory') { cutAll(); s.jingle(k); } else s.play(k); };
+    s.attach = (game) => { runOf(game); return game.on((type, d) => s.event(type, d, game)); };
+    // MY-130: fuses end with the run; the hero's entry into a slow hazard sounds once.
+    function followRun(app) {
+      if (!app || typeof app.game !== 'function') return;
+      const g = app.game() || null;
+      if (g !== s.run.game || app.screen === 'gameover' || app.screen === 'victory') cutAll();
+      if (!g || app.screen !== 'playing' || !g.hazards || !M.Hazards) return;
+      const run = runOf(g), c = M.Hazards.at(g, g.hero.x, g.hero.y), slow = !!c && M.Hazards.EFFECT[c.type] === 'slow';
+      if (slow && !run.slow) s.play('sfx.slow', 0.8);
+      run.slow = slow;
+    }
     // Screen changes in the menus: pause, back to the title, or a confirm.
     s.follow = (app) => {
       const scr = app && app.screen, prev = s.lastScreen;
       s.lastScreen = scr;
+      followRun(app);
       if (prev && scr !== prev && prev !== 'playing' && scr !== 'enchant' && prev !== 'enchant') {
         const back = scr === 'title' || BACK.includes(prev + '>' + scr) || (prev === 'reset_confirm' && scr === 'home_base' && app.settings) || (scr === 'playing' && prev === 'pause');
         s.play(back ? 'ui.back' : scr === 'pause' ? 'ui.pause' : 'ui.confirm');
