@@ -605,6 +605,8 @@
       effectColor: !F ? C.effect.idle_color : F.base === 'disabled' ? C.effect.disabled_color : C.effect.color };
   }
   const PEARL_REVEAL = { iconX: 32, iconY: 24, x: 46, y: 26 };
-  M.UI = { HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  // MY-81: the in-run upgrades screen.
+  const COMBO = { title: 'COMBO UNLOCKS', titleY: 60, subY: 82, gap: 16, subs: ['REACH THE xN COMBO IN A RUN TO UNLOCK EACH ONE', 'CHAIN KILLS TO RAISE YOUR COMBO'] };
+  M.UI = { COMBO, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();

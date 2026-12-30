@@ -137,6 +137,7 @@
       seed, fixedSeed: qa, qa, onFullscreen: toggleFullscreen,
       start: qa && params.get('start') === '1',
       progress: qa ? params.get('progress') : null,
+      prompt: qa && params.get('prompt') === '1',
       arena: qa ? params.get('arena') : null, difficulty: qa ? params.get('difficulty') : null,
       onSound: sound.ui, onRun: sound.attach, onMute: sound.setMuted, onVolume: sound.setVolume,
     });

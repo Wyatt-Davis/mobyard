@@ -207,7 +207,7 @@
           { id: 'start', label: 'START' }, { id: 'back', label: app.arenaFrom === 'home_base' ? 'HOME BASE' : 'BACK' },
         ];
         case 'pause': return [
-          { id: 'resume', label: 'RESUME' }, { id: 'restart', label: 'RESTART' }, { id: 'upgrades', label: 'UPGRADES' },
+          { id: 'resume', label: 'RESUME' }, { id: 'restart', label: 'RESTART' }, { id: 'upgrades', label: 'COMBO UNLOCKS' },
           { id: 'music_vol', label: 'MUSIC ' + app.save.volume.music + '%', toggle: true }, { id: 'sfx_vol', label: 'EFFECTS ' + app.save.volume.sfx + '%', toggle: true },
           { id: 'quit', label: 'QUIT TO TITLE' },
         ];
@@ -274,8 +274,15 @@
       if (key === 'loadout') return app.loadoutReveal ? REVEALS[app.lsection] || REVEALS.loadout : inWear() ? (it && it.cosmetic ? HINTS.place : HINTS.looks) : app.trades ? HINTS.filters : HINTS.loadout;
       return (key === 'beacon' && app.reveal) || HINTS[key] || HINTS.beacon;
     };
+    // MY-83: first-run control prompt, in memory only. MY-84: HUD fade on end screens.
+    app.promptTicks = null; app.hudFade = null;
+    const FADE = M.ticks(0.2), MODALS = ['pause', 'upgrades', 'enchant'], ENDS = ['gameover', 'victory'];
+    app.hudAlpha = () => (app.screen === 'playing' || MODALS.includes(app.screen) ? 1 : ENDS.includes(app.screen) && app.hudFade !== null ? Math.max(0, 1 - app.hudFade / FADE) : 0);
+    app.hudExtras = () => app.screen === 'playing';
+    app.promptOn = () => app.screen === 'playing' && app.promptTicks !== null;
     let screenId = 0;
     const go = (screen, sel = 0) => {
+      app.hudFade = ENDS.includes(screen) && app.screen === 'playing' ? 0 : null;
       app.screen = screen; app.sel = sel; app.hover = null; screenId++;
       app.playPress = 0; app.buyPress = null; app.flash = null; app.float = null; app.laterHint = false; app.peek = null;
       if (screen !== 'arenas') app.arenaFrom = null;
@@ -383,6 +390,7 @@
         beacon: live ? Object.assign({}, app.save.beacon) : null,
         variety: live && !!M.FEATURES.progression2, enchants: app.save.enchants.slice(), pearl: app.hasPearl(), goals: app.journal, hazards: app.journal, cosmetics: app.trades, look: app.trades ? M.Cosmetics.worn(app.save) : null, loadout: app.journal ? PR.loadoutOf(app.save) : null, curses: app.curses() });
       app.save.lastArena = app.choice.arena; app.save.lastDifficulty = app.choice.difficulty;
+      app.promptTicks = (live ? app.save.runs === 0 : !!opts.qa && !!opts.prompt) ? 0 : null;
       if (opts.onRun) opts.onRun(app.session.game);
       persist();
       go('playing');
@@ -647,6 +655,7 @@
           });
         }
         g.step(gameIn);
+        if (app.promptTicks !== null && ++app.promptTicks >= M.ticks(10) && g.kills > 0) app.promptTicks = null;
         if (g.state === 'gameover') {
           if (g.score.points > app.best()) { app.save.best[g.arenaId + ':' + g.difficulty] = g.score.points; persist(); }
           endRun();
@@ -668,6 +677,7 @@
         return null;
       }
 
+      if (app.hudFade !== null && app.hudFade < FADE) app.hudFade++;
       if (app.screen === 'gameover') {
         const g = app.game();
         g.step(M.NO_INPUT);
@@ -827,6 +837,7 @@
         challenge: app.challenge, arenaLayout: app.arenaLayout, curse: app.curse, challengeReveal: app.screen === 'arenas' ? app.challengeReveal : null,
         activeTab: app.activeTab(), buyPressed: app.buyPress ? app.buyPress.id : null, flash: app.flash ? app.flash.id : null, float: app.float ? app.float.amount : null,
         hoverStation: app.screen === 'home_base' && app.hover && app.hover.startsWith('station:') ? app.hover.slice(8) : null, arenaFrom: app.arenaFrom, settings: app.settings, playPressed: app.playPress > 0, hint: app.screen === 'home_base' ? app.hint() : null,
+        prompt: app.promptOn(), hudAlpha: app.hudAlpha(),
         profile, homeFrom: app.homeFrom, tab: app.tab, view: app.view, table: app.table, reveal: app.reveal,
         locked: ARENAS.filter((a) => !app.isOpen(a)),
       });

@@ -51,7 +51,56 @@
   function boss(game) { return game.mobs.find((m) => m.type === 'ravager' && !m.dead) || null; }
   function nextText(game) {
     const ms = M.Weapons.nextMilestone(game);
-    return ms ? 'NEXT x' + ms.at + ' ' + M.Weapons.milestoneName(ms, game) : null;
+    return ms ? 'REACH x' + ms.at + ' COMBO FOR ' + M.Weapons.milestoneName(ms, game) : null;
+  }
+  // MY-81, MY-83, MY-84: combo tag, first-run prompt and banner lane.
+  const LOOK = Object.freeze({ fill: '#16121c', edge: '#bfb4a0', shadow: '#0a080c', cream: '#fff4dc', body: '#ece2cc', gold: '#ffd246', salmon: '#ffc4b0',
+    inner: '#5a3c10', track: '#2a2434', bar: '#aaf0a0', cap: '#2a2434', bevel: '#4a4258' });
+  const pressW = (t) => String(t).length * 8, silkW = (t) => M.UI.silkWidth(t);
+  function comboTag(game) {
+    const W = M.Weapons, ms = game.features.hudFeedback ? W.nextMilestone(game) : null;
+    if (!ms) return null;
+    const i = W.MILESTONES.indexOf(ms), prev = i > 0 ? W.MILESTONES[i - 1].at : M.TUNING.score.startMultiplier;
+    const combo = 'x' + ms.at + ' COMBO', name = W.milestoneName(ms, game);
+    const fill = Math.max(0, Math.min(1, (game.score.multiplier - prev) / (ms.at - prev)));
+    return { x: 6, y: BAND + 2, w: Math.max(140, Math.max(silkW('REACH ' + combo + ' FOR'), pressW(name)) + 12), h: 31, at: ms.at, prev, combo, name, fill };
+  }
+  const BOSSES = ['RAVAGER', ...Object.values(M.TUNING.biomes.roster).map((r) => bossName(r.ravager))];
+  function bannerLines(msg, game) {
+    if (/^WAVE \d+$/.test(msg)) return [msg, game.arena.level.title.toUpperCase()];
+    if (BOSSES.includes(msg)) return [msg, 'INCOMING'];
+    const at = msg.indexOf(': ');
+    if (at > 0 && msg.startsWith('NEW WEAPON DROPPED:')) return ['NEW WEAPON DROPPED', msg.slice(at + 2)];
+    if (at > 0 && msg.startsWith('UPGRADE:')) return ['UNLOCKED', msg.slice(at + 2)];
+    return [msg, null];
+  }
+  function banner(msg, game, VW, tag) {
+    const [title, sub] = bannerLines(msg, game);
+    const w = Math.max(160, Math.max(pressW(title), sub ? silkW(sub) : 0) + 24), h = sub ? 30 : 20;
+    const x = Math.floor(VW / 2) - Math.floor(w / 2);
+    let y = 33;
+    if (tag && x < tag.x + tag.w + 6) y = tag.y + tag.h + 6;
+    return { x, y, w, h, title, sub };
+  }
+  const PROMPT = [['WASD', 'MOVE'], ['SPACE / J', 'SHOOT'], ['1-6', 'WEAPON']];
+  function prompt(VW, VH, panels) {
+    let at = 8;
+    const parts = PROMPT.map(([key, label]) => {
+      const cap = silkW(key) + 8, p = { key, label, dx: at, cap, lx: at + cap + 4 };
+      at = p.lx + silkW(label) + 12;
+      return p;
+    });
+    const w = at - 12 + 8, r = { x: Math.floor(VW / 2) - Math.floor(w / 2), y: VH - 70, w, h: 22, parts };
+    for (let moved = true; moved;) {
+      moved = false;
+      for (const p of panels || []) if (touches(r, p)) { r.y = p.y - r.h - 4; moved = true; }
+    }
+    return r;
+  }
+  // The bottom HUD panels the prompt must clear.
+  function bottomPanels(VW, VH) {
+    const A = M.ART;
+    return [A.hud_edge.pieces.weapon, A.hud_a9.pieces.hotbar, A.pearl_a23.hud].map((p) => { const q = M.Surround.place(p, VW, VH); return { x: q.x, y: q.y, w: p.frame_size.w, h: p.frame_size.h }; });
   }
   function slotState(game, w) {
     const inv = game.inventory[w];
@@ -61,12 +110,15 @@
   const panelAlpha = (panel, hero) => (overlaps(panel, hero) ? 0.4 : 1);
 
   // Which §2.10 HUD items are on screen now.
-  function items(game) {
+  function items(game, app) {
+    if (app && app.hudAlpha() <= 0) return [];
+    const extras = !app || app.hudExtras();
     const out = ['top_band', 'wave', 'score', 'multiplier', 'hearts', 'weapon'];
     if (game.state === 'playing') out.push('hero_tag');
-    if (game.state === 'playing' && game.notices.length) out.push('notice');
+    if (extras && game.state === 'playing' && game.notices.length) out.push('notice');
+    if (app && app.promptOn()) out.push('prompt');
     if (game.features.hudFeedback) {
-      if (nextText(game)) out.push('next_unlock');
+      if (extras && nextText(game)) out.push('next_unlock');
       out.push('hotbar');
       if (boss(game)) out.push('boss_bar');
       if (game.killScores.length) out.push('kill_score');
@@ -90,6 +142,6 @@
       return Object.assign({}, art, { slot: i + 1, x: f.x, y: f.y, icon: Object.assign({}, art.icon, { x: art.icon.x + dx, y: art.icon.y + dy }), key: Object.assign({}, f.key) });
     });
   }
-  M.Hud = { hotbarSlots, hearts, items, FEET, BAND, overlaps, tagPosition, tagSize, TAG, INFINITY, bossName, drainAlpha, boss, nextText, slotState, panelAlpha };
+  M.Hud = { LOOK, BOSSES, comboTag, bannerLines, banner, prompt, bottomPanels, hotbarSlots, hearts, items, FEET, BAND, overlaps, tagPosition, tagSize, TAG, INFINITY, bossName, drainAlpha, boss, nextText, slotState, panelAlpha };
   if (isNode) module.exports = M;
 })();
