@@ -203,6 +203,6 @@
     if (!fx) { fx = attach(game); byGame.set(game, fx); }
     return fx;
   }
-  M.Fx = { FEEL, BUTTON, reduceMotion, bannerEase, button, TIME, LOOK, BAR, ammo, ammoLabel, markers, floatAt, stackAt, keyAt, attach, of };
+  M.Fx = { FEEL, BUTTON, reduceMotion, calm: () => still, bannerEase, button, TIME, LOOK, BAR, ammo, ammoLabel, markers, floatAt, stackAt, keyAt, attach, of };
   if (isNode) module.exports = M;
 })();

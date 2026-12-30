@@ -1053,22 +1053,22 @@
       });
     }
     // MY-86: label, minus, ten steps, percent, plus.
-    function drawVolume(it, v, r, color, dip = 0, held = null) {
-      const V = M.UI.PAUSE;
-      text(M.UI.VOLUME[it.id][1], r.x + V.label, r.y + 9 + dip, 'skb', 8, color);
-      for (const b of M.UI.volumeButtons(r)) {
+    function drawVolume(it, v, r, color, dip = 0, held = null, V = M.UI.PAUSE) {
+      const ty = V.mid || 9, o = V.mid ? -1 : 0, cw = V.cell || 6;
+      text(M.UI.VOLUME[it.id][1], r.x + V.label, r.y + ty + dip, 'skb', 8, color);
+      for (const b of M.UI.volumeButtons(r, V)) {
         const up = b.kind === 'vol_up', c = (up ? v >= 100 : v <= 0) ? LK.bevel : color;
         framed(b.x, b.y, b.w, b.h, c, LK.fill);
         const d = held && held.kind === b.kind && held.id === it.id ? 1 : 0;
-        box(b.x + 4, b.y + 7 + d, 8, 2, c);
-        if (up) box(b.x + 7, b.y + 4 + d, 2, 8, c);
+        box(b.x + 4 + o, b.y + 7 + o + d, 8, 2, c);
+        if (up) box(b.x + 7 + o, b.y + 4 + o + d, 2, 8, c);
       }
       for (let k = 0; k < 10; k++) {
         const sx = r.x + V.bar + k * V.step;
-        box(sx, r.y + 7, 6, 10, LK.shadow);
-        box(sx + 1, r.y + 8, 4, 8, k < v / 10 ? LK.bar : LK.cap);
+        box(sx, r.y + ty - 2, cw, 10, LK.shadow);
+        box(sx + 1, r.y + ty - 1, cw - 2, 8, k < v / 10 ? LK.bar : LK.cap);
       }
-      text(v + '%', r.x + V.pct, r.y + 9, 'skb', 8, color, 'right');
+      text(v + '%', r.x + V.pct, r.y + ty, 'skb', 8, color, 'right');
     }
 
     function drawArenaSelect(app) {
@@ -1325,11 +1325,11 @@
     const A24 = art.journal_a24;
     const p24 = (k) => images[A24.pieces[k].file];
     function drawHome(app) {
-      const ox = layout.arenaX, oy = layout.arenaY, PR = M.Progression, B = M.TUNING.progression.beacon, s = app.save;
+      let ox = layout.arenaX; const oy = layout.arenaY, PR = M.Progression, B = M.TUNING.progression.beacon, s = app.save;
       const items = app.items(), menuOpen = app.screen === 'home_base' && !!app.settings;
       const sel = app.screen === 'home_base' && !menuOpen && items[app.sel] ? items[app.sel].id : null;
       const EN = M.TUNING.progression.enchants;
-      const v = { emeralds: s.emeralds, beacon_level: PR.level(s.beacon), beacon_spent: PR.spent(s.beacon), table_owned: s.enchants.length, table_cost: EN.tableCost, earned: (s.advancements || []).length };
+      const v = { emeralds: app.shownBalance ? app.shownBalance() : s.emeralds, beacon_level: PR.level(s.beacon), beacon_spent: PR.spent(s.beacon), table_owned: s.enchants.length, table_cost: EN.tableCost, earned: (s.advancements || []).length };
       const put = (k, x, y) => g2.drawImage(p16(k), ox + x, oy + y);
       const say = (t, str, color) => glyph(str, ox + t.x, oy + t.y, color ? Object.assign({}, t, { color }) : t);
       const A39 = art.home_a39, q39 = (k, x, y) => g2.drawImage(images[A39.pieces[k].file], ox + x, oy + y);
@@ -1389,6 +1389,14 @@
           text(st.label, ox + st.sign.x + 4, oy + st.sign.y + 2, 'skb', 8, A39.pieces[k].text_color);
           if (!on && badges.includes(st.id)) q39(S.badge.piece, st.badge.x, st.badge.y);
         }
+        if (TP && TP.views) {
+          rect(TP.x + 2, TP.y + 2, TP.w, TP.h, TP.shadow);
+          rect(TP.x, TP.y, TP.w, TP.h, TP.fill, TP.border);
+          rect(TP.x + 1, TP.y + 1, TP.w - 2, TP.h - 2, TP.fill, TP.inner);
+          drawLook(TP, TP.worn);
+          text(TP.title, ox + TP.tx, oy + TP.y + 13, 'ps', 8, GOLD, 'center');
+          ink(TP.name, TP.tx, TP.y + 28, CREAM, 'center');
+        }
         const W = M.UI.welcomeCard(app);
         if (W) {
           rect(W.x + 2, W.y + 2, W.w, W.h, W.shadow);
@@ -1406,17 +1414,23 @@
         }
       };
       const badges = app.badges ? app.badges() : [];
-      for (const e of frameEls.concat(M.UI.homePanel(app))) {
+      const TP = menuOpen ? null : M.UI.tradePreview(app), panelEls = M.UI.homePanel(app);
+      const drawLook = (e, W2) => {
+        const F = A32.heroes[PR.loadoutOf(s).hero].hero_idle.frames.base;
+        for (const vw of e.views) {
+          const file = F.hero[vw.facing], x = ox + vw.x - F.anchor.x, y = oy + vw.y - F.anchor.y;
+          g2.drawImage(images[file], x, y);
+          for (const l of layers(file, { armor: W2.armor, cape: W2.cape })) g2.drawImage(l, x, y);
+        }
+        if (W2.pet) { const I = A34.pets[W2.pet].idle; g2.drawImage(images[I.facings[e.pet.facing]], ox + e.pet.x - I.anchor.x, oy + e.pet.y - I.anchor.y); }
+      };
+      for (const e of frameEls.concat(panelEls)) {
+        ox = layout.arenaX + (app.shake && e.id ? M.UI.shakeX(app.shake, e.id) : 0);
         if (trades && ((e.id === A31.reveal.id && !app.tradesReveal) || (e.id === A31.reveal.hint && app.tradesReveal))) continue;
         if (e.type === 'hero_preview') {
-          const hero = PR.loadoutOf(s).hero, W2 = M.Cosmetics.worn(s), F = A32.heroes[hero].hero_idle.frames.base;
+          const hero = PR.loadoutOf(s).hero, W2 = M.Cosmetics.worn(s);
           q33(e.piece, e.x, e.y);
-          for (const vw of e.views) {
-            const file = F.hero[vw.facing], x = ox + vw.x - F.anchor.x, y = oy + vw.y - F.anchor.y;
-            g2.drawImage(images[file], x, y);
-            for (const l of layers(file, { armor: W2.armor, cape: W2.cape })) g2.drawImage(l, x, y);
-          }
-          if (W2.pet) { const I = A34.pets[W2.pet].idle; g2.drawImage(images[I.facings[e.pet.facing]], ox + e.pet.x - I.anchor.x, oy + e.pet.y - I.anchor.y); }
+          drawLook(e, W2);
           const pv = { hero: A27.heroes[hero].name, armor: W2.armor ? A33.items[W2.armor].name : e.none, cape: W2.cape ? A33.items[W2.cape].name : e.none };
           for (const t of [e.hero, e.armor, e.cape]) say(t, fillIn(t.text, pv));
           continue;
@@ -1574,7 +1588,7 @@
           const G = art.beacon_a17.glow_levels;
           g2.drawImage(images[G[Math.min(G.length - 1, v.beacon_level)].file], ox + e.x, oy + e.y);
           if (app.trades) {
-            const on = M.Cosmetics.worn(s).decor || [];
+            const on = (M.Cosmetics.worn(s).decor || []).concat(TP && TP.decor ? [TP.decor] : []);
             for (const id of A35.decor_layout.draw_order) if (on.includes(id)) { const D = A35.decor[id]; g2.drawImage(images[D.file], ox + D.x, oy + D.y); }
           }
           drawStations();
@@ -1596,9 +1610,12 @@
           drawBuy(I.button, ox + U.button.x, oy + e.y + U.button.dy);
         } else if (e.type === 'menu_item') button(e, sel === e.id);
       }
+      ox = layout.arenaX;
+      for (const q of M.UI.sparks(app.sparks, panelEls)) { g2.globalAlpha = q.alpha; rect(q.x, q.y, q.w, q.h, q.color); }
+      g2.globalAlpha = 1;
       // Tabs go over the panel so the active one joins it.
       for (const e of frameEls) {
-        if (e.type === 'later_tab') { q39(A39.tabs[e.id].locked.piece, e.x, e.y); continue; }
+        if (e.type === 'later_tab') { q39(A39.tabs[e.id].locked.piece, e.x + M.UI.shakeX(app.shake, e.id), e.y); continue; }
         if (e.type !== 'tab') continue;
         const T = A39.tabs[e.id], on = current === e.id, focus = sel === e.id;
         q39((on ? T.selected : focus || hovered === e.id ? T.hover : T.normal).piece, e.x, e.y);
@@ -1626,13 +1643,15 @@
         rect(m.x, m.y, m.w, m.h, PANEL, '#e8dcc0');
         rect(m.x + 1, m.y + 1, m.w - 2, m.h - 2, PANEL, '#3a3444');
         rect(m.x + m.w - 14, m.y - 4, 6, 4, PANEL);
-        text('SETTINGS', ox + 450, oy + 60, 'ps', 8, GOLD);
-        rect(450, 148, 156, 1, '#4a4258');
-        text('DANGER ZONE', ox + 450, oy + 156, 'skb', 8, '#ffc4b0');
+        const r0 = HM.items[0];
+        text('SETTINGS', ox + r0.x, oy + 60, 'ps', 8, GOLD);
+        rect(r0.x, HM.divider, r0.w, 1, '#4a4258');
+        text('DANGER ZONE', ox + r0.x, oy + HM.divider + 8, 'skb', 8, '#ffc4b0');
         HM.items.forEach((e, i) => {
           const it = items[i], f = i === app.sel;
           if (it.danger) rect(e.x, e.y, e.w, e.h, '#3a1418', f ? GOLD : '#c0504a');
           else rect(e.x, e.y, e.w, e.h, f ? '#3a2c14' : PANEL, f ? GOLD : '#bfb4a0');
+          if (it.volume) { drawVolume(it, s.volume[it.volume], { x: ox + e.x, y: oy + e.y }, f ? GOLD : CREAM, 0, app.pressed ? app.pressed() : null, M.UI.GEAR_VOL); return; }
           text(it.label, ox + e.x + e.w / 2, oy + e.y + 6, 'skb', 8, it.danger ? '#ffd0c4' : f ? GOLD : CREAM, 'center');
         });
       }

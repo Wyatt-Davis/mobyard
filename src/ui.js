@@ -101,8 +101,9 @@
   const HOME = {
     back: { type: 'menu_item', id: 'back', label: 'BACK', x: 24, y: 350, w: 140, h: 24, text_x: 94, text_y: 358, align: 'center', font: PRESS, size: 8, live: true },
     hint: { type: 'text', id: 'hint', x: 310, y: 358, align: 'center', font: SILK, size: 8, color: '#aaf0a0', max_w: 280 },
-    menu: { x: 440, y: 50, w: 176, h: 150 },
-    items: [['sound', 78], ['fullscreen', 100], ['controls', 122], ['reset_progress', 170]].map(([id, y]) => ({ type: 'menu_item', id, x: 450, y, w: 156, h: 18 })),
+    menu: { x: 396, y: 50, w: 220, h: 194 },
+    divider: 192,
+    items: [['sound', 78], ['music_vol', 100], ['sfx_vol', 122], ['fullscreen', 144], ['controls', 166], ['reset_progress', 214]].map(([id, y]) => ({ type: 'menu_item', id, x: 406, y, w: 200, h: 18 })),
   };
   // MY-72: Beacon and Enchant rows (home_a38 controls.upgrade_row, panels.beacon, panels.enchant).
   const ROW = { x: 274, y: 108, w: 332, h: 42, step: 46, icon: { x: 284, dy: 13 }, name: { x: 308, dy: 10 }, pips: { gap: 8, dy: 10, step: 10 },
@@ -131,14 +132,14 @@
   const EFFECTS = {
     vitality: (T, v) => ['', '+' + v, ' MAX HP'],
     recovery: (T, v) => ['REGEN AFTER ', String(v), ' SEC'],
-    reach: (T, v) => ['RADIUS ', String(v), ''],
-    focus: (T, v) => ['DRAINS ', pct(v) + '%', ' SLOWER'],
+    reach: (T, v) => ['PICKUP RANGE ', '+' + pct(v / T.pickups.radius) + '%', ''],
+    focus: (T, v) => ['COMBO LASTS ', '+' + pct(v) + '%', ''],
   };
   const effectBase = (id) => ({ vitality: 0, recovery: M.TUNING.hero.regenDelay, reach: M.TUNING.pickups.radius, focus: 1 })[id];
   const effectValue = (id, rank) => (rank ? M.TUNING.progression.beacon[id][M.Progression.BEACON[id]][rank - 1] : effectBase(id));
   // { now, next, text }: next is null on a maxed row.
   function beaconEffect(id, rank) {
-    const T = M.TUNING, f = (v) => EFFECTS[id](T, v), none = (v) => (id === 'vitality' && !v) || (id === 'focus' && v === 1);
+    const T = M.TUNING, f = (v) => EFFECTS[id](T, v), none = (v) => (id === 'vitality' && !v) || ((id === 'focus' || id === 'reach') && v === effectBase(id));
     const full = (v) => (none(v) ? 'NONE' : f(v).join(''));
     const a = effectValue(id, rank);
     if (rank >= M.Progression.maxRank(id)) return { now: full(a), next: null, text: full(a) };
@@ -197,6 +198,16 @@
   const CARD = { x: 32, y: 60, w: 216, h: 48, fill: INK, border: GOLD, inner: '#6a5a2a', shadow: '#0a080e', arrow: { x: 209, y: 113, h: 136 } };
   function welcomeCard(app) {
     if (!app.welcome || !app.save) return null;
+    const S = app.welcome.summary;
+    if (S) {
+      // MY-112: the return summary reuses the card without its arrow.
+      const gems = '+' + S.n + (S.n === 1 ? ' EMERALD' : ' EMERALDS'), when = S.runs > 1 ? 'FROM YOUR LAST RUNS' : 'LAST RUN';
+      const next = { text: S.cost === null ? "SPEND THEM WHILE YOU'RE HERE" : 'NEXT UPGRADE COSTS ' + S.cost, font: 'skb', color: GREEN };
+      const one = gems + ' ' + when;
+      const lines = silkWidth(one) <= CARD.w - 16 ? [{ text: one, dy: 14, font: 'skb', color: GOLD }, Object.assign(next, { dy: 28 })]
+        : [{ text: gems, dy: 8, font: 'skb', color: GOLD }, { text: when, dy: 20, font: 'skb', color: CREAM }, Object.assign(next, { dy: 33 })];
+      return Object.assign({}, CARD, { kind: 'summary', arrow: null, lines });
+    }
     const s = app.save, PR = M.Progression, n = s.emeralds;
     const can = PR.UPGRADES.some((id) => { const c = PR.nextCost(s.beacon, id); return c !== null && n >= c; });
     const gems = n + (n === 1 ? ' EMERALD.' : ' EMERALDS.');
@@ -241,7 +252,7 @@
     const state = later ? 'locked' : { earned_locked: 'locked', cant_afford: 'too_expensive' }[R.base] || R.base, st = ROW_STATES[state];
     const held = press && rowId && press.id === rowId ? press : null;
     const button = held ? buyButton({ cost: held.cost, pressed: true }) : buyButton({ cost: R.cost || 0, emeralds: save.emeralds, owned: R.owned && !later, locked, focus });
-    const sub = later ? M.ART.trades_a31.row_states.coming_later.status : R.owned ? (C.DECOR.includes(id) ? 'YOURS. PLACE IT IN LOADOUT' : 'YOURS. WEAR IT IN LOADOUT')
+    const sub = later ? M.ART.trades_a31.row_states.coming_later.status : R.owned ? (C.DECOR.includes(id) ? 'PRESS TO PLACE IN LOADOUT' : 'PRESS TO WEAR IN LOADOUT')
       : locked ? (SHORT[id] ? fillT({ template: SHORT[id], sources: D.requirement.sources }) : R.detail) : 'COSMETIC ONLY';
     const icon = locked ? M.ART.loadout_a33.pieces[M.ART.loadout_a33.items[id].locked_icon].file : M.ART.trades_a31.pieces[R.icon].file;
     return { id, state, later, name: R.name, icon, sub, subColor: locked ? '#ffc4b0' : BODY, button, fill: focus ? ROW_FOCUS.fill : st.fill, border: focus ? ROW_FOCUS.border : st.border,
@@ -278,9 +289,11 @@
     const f = M.FilterList.create(groups, 4); f.select(chip || groups[0].id); f.scroll(app.scroll || 0); return f;
   }
   const GOAL = { icon: { dx: 10, dy: 15 }, title: { dx: 34, dy: 7 }, bar: { dx: 34, dy: 19, w: 104, h: 7 }, count: { dx: 146, dy: 19 }, reward: { dx: 34, dy: 32 }, status: { right: 324, dy: 19 } };
+  // MY-112: a full goal that is not awarded yet.
+  const goalReady = (count) => (silkWidth('AWARDED AFTER NEXT RUN') + silkWidth(count) + 16 < GOAL.status.right - GOAL.count.dx ? 'AWARDED AFTER NEXT RUN' : 'READY');
   function goalView(save, id, focus) {
     const R = journalRow(save, id), P = M.ART.journal_a24.pieces;
-    return Object.assign({}, R, { file: P[R.icon].file, title: R.requirement, count: R.progress + '/' + R.goal, status: R.earned ? 'EARNED' : (R.goal - R.progress) + ' TO GO',
+    return Object.assign({}, R, { file: P[R.icon].file, title: R.requirement, count: R.progress + '/' + R.goal, status: R.earned ? 'EARNED' : R.progress >= R.goal ? goalReady(R.progress + '/' + R.goal) : (R.goal - R.progress) + ' TO GO',
       rewardText: 'REWARD: ' + (R.emeralds ? '' : R.reward), fill: focus ? ROW_FOCUS.fill : R.earned ? '#182c1c' : ROWFILL, border: focus ? GOLD : R.earned ? '#2e6a38' : LINE, thick: focus ? 2 : 1,
       titleColor: focus ? GOLD : CREAM, barColor: R.earned ? '#5fd36a' : '#4fb0e0', rewardColor: R.earned ? GREEN : BODY, statusColor: R.earned ? GREEN : BODY });
   }
@@ -412,6 +425,32 @@
     const p = Math.min(1, f.age / f.ticks);
     return { text: (f.amount < 0 ? '-' : '+') + Math.abs(f.amount), color: f.amount < 0 ? '#ffc4b0' : '#aaf0a0',
       right: bal.x - 10, y: Math.round(bal.y + 16 - 10 * p), alpha: p < 0.7 ? 1 : Math.max(0, (1 - p) / 0.3) };
+  }
+  // MY-110: refusal shake and purchase sparks.
+  const calm = () => !!(M.Fx && M.Fx.calm && M.Fx.calm());
+  const shakeX = (f, id) => (f && f.id === id && !calm() ? [2, -2, 2, -2, 2, -2][Math.min(5, Math.floor(6 * f.age / f.ticks))] : 0);
+  function sparks(f, list) {
+    const e = f && !calm() && list.find((q) => q.id === f.id);
+    if (!e) return [];
+    const B = (e.type === 'shop_row' ? TRADE : ROW).button, S = M.ART.home_a39.buttons.buy_button, p = f.age / f.ticks;
+    const cx = B.x + S.w / 2, cy = e.y + B.dy + S.h / 2, out = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i + 0.5) * Math.PI / 4, dx = Math.cos(a), dy = Math.sin(a);
+      out.push({ x: Math.round(cx + dx * (S.w / 2 + 2 + 14 * p)) - 1, y: Math.round(cy + dy * (S.h / 2 + 2 + 10 * p)) - 1, w: 2, h: 2, color: '#7cf08a', alpha: 1 - 0.4 * p });
+    }
+    return out;
+  }
+  // MY-111: what the focused Trades row previews.
+  function tradePreview(app) {
+    const id = app.tradePreview && app.save ? app.tradePreview() : null, C = M.Cosmetics;
+    if (!id || C.later(id)) return null;
+    const kind = C.ITEMS[id].kind;
+    if (C.DECOR.includes(id)) return { id, kind, decor: id };
+    if (!['armor', 'cape', 'pet'].includes(kind)) return null;
+    const worn = Object.assign({}, C.worn(app.save), { [kind]: id });
+    return Object.assign({}, CARD, { id, kind, worn, arrow: null, title: 'PREVIEW', name: M.ART.trades_a31.items[id].name,
+      views: [{ facing: 'S', x: CARD.x + 22, y: CARD.y + 39 }, { facing: 'N', x: CARD.x + 50, y: CARD.y + 39 }],
+      pet: { facing: 'SE', x: CARD.x + 80, y: CARD.y + 37 }, tx: CARD.x + 156 });
   }
   const flashAlpha = (f, id) => (f && f.id === id ? 0.4 * (1 - f.age / f.ticks) : 0);
   const sectionKeys = (list) => list.map((e) => (e.text === 'Q / E CHANGES SECTION' ? Object.assign({}, e, { text: 'Z / C CHANGES SECTION' }) : e));
@@ -553,8 +592,9 @@
     return { title: app.leaving === 'restart' ? 'RESTART RUN?' : 'QUIT RUN?',
       lines: ['THIS ENDS YOUR RUN ON WAVE ' + waveOf(g), n > 0 ? 'YOU KEEP ' + n + (n === 1 ? ' EMERALD' : ' EMERALDS') + ' AND YOUR PROGRESS' : 'YOU KEEP YOUR PROGRESS'] };
   }
-  function volumeButtons(r) {
-    return [['vol_down', PAUSE.down], ['vol_up', PAUSE.up]].map(([kind, dx]) => ({ kind, x: r.x + dx, y: r.y + 4, w: PAUSE.btn, h: PAUSE.btn }));
+  const GEAR_VOL = { label: 6, down: 56, bar: 74, step: 7, cell: 5, pct: 178, up: 182, btn: 14, top: 2, mid: 6 };
+  function volumeButtons(r, V = PAUSE) {
+    return [['vol_down', V.down], ['vol_up', V.up]].map(([kind, dx]) => ({ kind, x: r.x + dx, y: r.y + (V.mid ? V.top : 4), w: V.btn, h: V.btn }));
   }
   // MY-87: where this run's emeralds came from.
   function emeraldLine(game, end) {
@@ -657,6 +697,7 @@
         if (e.type === 'later_tab') { out.push({ kind: 'later', part: 'tab', index: Math.max(0, app.sel || 0), id: e.id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h }); continue; }
         if (!HOME_TYPES.includes(e.type)) continue;
         if (e.pick) for (const dir of [-1, 1]) out.push({ kind: 'arrow', dir, index: items.findIndex((it) => it.id === e.id), id: e.id, x: L.arenaX + (dir < 0 ? e.x : e.x + e.w - LOOK.arrow), y: L.arenaY + e.y, w: LOOK.arrow, h: e.h });
+        if (VOLUME[e.id]) for (const b of volumeButtons({ x: L.arenaX + e.x, y: L.arenaY + e.y }, GEAR_VOL)) out.push(Object.assign({ index: items.findIndex((it) => it.id === e.id), id: e.id }, b));
         out.push({ kind: 'item', index: items.findIndex((it) => it.id === e.id), id: e.id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h });
       }
       if (app.screen === 'home_base' && !settingsOpen(app)) {
@@ -845,6 +886,6 @@
   const COMBO = { title: 'COMBO UNLOCKS', x: 16, y: 30, w: 608, h: 356, titleY: 42, subY: 65, gap: 16, rowX: 32, rowY: 80, rowW: 284, rowH: 32, step: 34, colGap: 8,
     strip: { y: 288, h: 54, slotX: 136, slotW: 112 }, back: COMBO_BACK, empty: 'BEAT A BOSS WAVE TO PICK ONE',
     status: { earned: 'EARNED', locked: 'LOCKED', next: 'NEXT', ground: 'ON THE GROUND' }, subs: ['REACH THE xN COMBO IN A RUN TO UNLOCK EACH ONE', 'CHAIN KILLS TO RAISE YOUR COMBO'] };
-  M.UI = { SELECT, difficultyLines, difficultyInfo, arenaBrief, arenaCard, newTag, enchantDetail, enchantCard, pickContext, pickCards, comboEffect, comboRows, stripLine, END, LIST, endLayout, listLayout, endStats, victoryHelp, causeText, nextGoal, wrap2, PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  M.UI = { shakeX, sparks, tradePreview, GEAR_VOL, SELECT, difficultyLines, difficultyInfo, arenaBrief, arenaCard, newTag, enchantDetail, enchantCard, pickContext, pickCards, comboEffect, comboRows, stripLine, END, LIST, endLayout, listLayout, endStats, victoryHelp, causeText, nextGoal, wrap2, PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();

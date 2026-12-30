@@ -100,7 +100,16 @@
     app.buyPress = null; // { id, ticks, cost } while btn_buy_pressed shows
     // MY-73: purchase feedback. floatBalance() is shared by every shop.
     app.flash = null; app.float = null;
-    app.floatBalance = (n) => { app.float = { amount: n, age: 0, ticks: M.ticks(0.8) }; };
+    app.floatBalance = (n) => {
+      app.float = { amount: n, age: 0, ticks: M.ticks(0.8) };
+      // MY-110: the shown balance counts to the real one.
+      const from = app.count ? app.shownBalance(app.save.emeralds - n) : app.save.emeralds - n;
+      app.count = { from, to: app.save.emeralds, age: 0, ticks: M.ticks(0.4) };
+    };
+    app.shake = null; app.count = null; app.sparks = null;
+    let bought = null; // { id, ticks } while a second press on a just-bought look is ignored
+    app.shownBalance = (real = app.save.emeralds) => { const c = app.count; return c ? Math.round(c.from + (real - c.from) * c.age / c.ticks) : real; };
+    const deny = (id) => { app.sound('deny'); app.shake = { id, age: 0, ticks: M.ticks(0.2) }; };
     const footer = () => [{ id: 'back', label: 'BACK' }, { id: 'play', label: 'PLAY' }, { id: 'settings', label: 'SETTINGS' }];
     app.tab = 'beacon';
     app.table = live && !!M.FEATURES.progression2;
@@ -177,13 +186,17 @@
     }
     function closeList() { app.unlockList = null; app.hover = null; app.sel = indexOf('more'); screenId++; }
     const progressing = (g) => !!g && !!g.features.progression1;
+    // MY-112: emeralds banked since the last Home Base visit, in memory only.
+    let banked = { n: 0, runs: 0 };
     // Ends the current run and banks it once.
     function endRun(keepBest) {
       const g = app.game();
       if (!progressing(g) || g.run.banked) return;
       if (keepBest && g.score.points > app.best()) app.save.best[g.arenaId + ':' + g.difficulty] = g.score.points;
       const before = app.save.stats, adv = (app.save.advancements || []).slice(), looks = (app.save.cosmetics || []).slice();
+      const had = app.save.emeralds;
       app.runEnd = M.Progression.bank(app.save, g);
+      if (app.save.emeralds > had) { banked.n += app.save.emeralds - had; banked.runs++; }
       for (const a of app.runEnd.opened) newArenas.add(a);
       const goals = (app.save.advancements || []).filter((a) => !adv.includes(a)), got = (app.save.cosmetics || []).some((c) => !looks.includes(c));
       armed = new Set(SHOPS);
@@ -195,7 +208,7 @@
     app.medalFor = (a, d) => app.save.medals[a + ':' + d] || 0;
     app.resetProgress = (confirmed) => {
       if (!M.Save.reset(app.save, confirmed)) return false;
-      armed = new Set(); fresh = new Set(); newArenas.clear(); app.welcome = null; app.tradeList.reset(); app.journalList.reset(); app.section = 'advancements'; app.loadoutList.reset(); app.lsection = 'loadout';
+      armed = new Set(); fresh = new Set(); newArenas.clear(); banked = { n: 0, runs: 0 }; app.welcome = null; app.tradeList.reset(); app.journalList.reset(); app.section = 'advancements'; app.loadoutList.reset(); app.lsection = 'loadout';
       persist();
       return true;
     };
@@ -244,6 +257,7 @@
         case 'home_base': {
         if (app.settings) return [
           { id: 'sound', label: 'SOUND: ' + (app.save.muted ? 'OFF' : 'ON'), toggle: true },
+          { id: 'music_vol', label: 'MUSIC ' + app.save.volume.music + '%', volume: 'music' }, { id: 'sfx_vol', label: 'EFFECTS ' + app.save.volume.sfx + '%', volume: 'sfx' },
           { id: 'fullscreen', label: 'FULLSCREEN: ' + (app.fullscreen ? 'ON' : 'OFF'), toggle: true },
           { id: 'controls', label: 'CONTROLS' },
           { id: 'reset_progress', label: 'RESET PROGRESS...', danger: true },
@@ -298,7 +312,7 @@
       const base = it && it.tab && app.tabs().length > 1 ? HINTS.tabs : null;
       if (key === 'journal') return app.journalReveal ? REVEALS[app.section] : base || (app.trades ? HINTS.filters : HINTS.journal);
       if (key === 'loadout') return app.loadoutReveal ? REVEALS[app.lsection] || REVEALS.loadout : base ? base : inWear() ? (it && it.cosmetic ? HINTS.place : HINTS.looks) : app.trades ? HINTS.filters : HINTS.loadout;
-      if (key === 'beacon' && app.reveal) return app.welcome && !canBuyBeacon() ? HINTS.earn : app.reveal;
+      if (key === 'beacon' && app.reveal) return !canBuyBeacon() ? HINTS.earn : app.reveal;
       return base || HINTS[key] || HINTS.beacon;
     };
     // MY-83: first-run control prompt, in memory only. MY-84: HUD fade on end screens.
@@ -311,7 +325,7 @@
     const go = (screen, sel = 0) => {
       app.hudFade = ENDS.includes(screen) && app.screen === 'playing' ? 0 : null;
       app.screen = screen; app.sel = sel; app.hover = null; screenId++; app.unlockList = null; cameFrom = 0;
-      app.playPress = 0; app.buyPress = null; app.flash = null; app.float = null; app.laterHint = false; app.peek = null;
+      app.playPress = 0; app.buyPress = null; app.flash = null; app.float = null; app.shake = null; app.count = null; app.sparks = null; bought = null; app.laterHint = false; app.peek = null;
       if (screen !== 'arenas') app.arenaFrom = null;
       if (screen !== 'controls') app.controlsFrom = null;
       if (screen !== 'leave_confirm') app.leaving = null;
@@ -349,13 +363,13 @@
       if (guarded() || app.playPress) return false;
       if (app.unlockList || t.kind === 'list_back') { if (!app.unlockList || t.kind !== 'list_back') return false; closeList(); return true; }
       if (t.kind === 'close') { if (!app.settings || app.screen !== 'home_base') return false; closeSettings(); return true; }
-      if (app.screen === 'home_base' && (app.settings || ['reset_progress', 'sound', 'fullscreen', 'controls'].includes(t.id)) &&
-        (t.kind !== 'item' || !app.items().some((i) => i.id === t.id))) return false;
+      if (app.screen === 'home_base' && (app.settings || ['reset_progress', 'sound', 'music_vol', 'sfx_vol', 'fullscreen', 'controls'].includes(t.id)) &&
+        (!['item', 'vol_down', 'vol_up'].includes(t.kind) || !app.items().some((i) => i.id === t.id))) return false;
       if (t.kind === 'later' || t.kind === 'welcome') {
         if (app.screen !== 'home_base') return false;
         if (t.kind === 'welcome') { const was = !!app.welcome; app.welcome = null; return was; }
         if (!app.laterTabs().includes(t.id)) return false;
-        app.sound('deny'); app.laterHint = true;
+        deny(t.id); app.laterHint = true;
         return true;
       }
       if (t.kind === 'station') {
@@ -469,7 +483,7 @@
     function changeChip(fn) {
       const it = app.items()[app.sel];
       if (!fn(app.filterList())) return;
-      app.sound('menuMove'); app.flash = null; app.buyPress = null; app.peek = null;
+      app.sound('menuMove'); app.flash = null; app.buyPress = null; app.peek = null; app.shake = null; app.sparks = null;
       const chip = app.filterList().chip;
       if (app.tab === 'journal') { app.section = chip; app.journalReveal = chip !== 'advancements' && reveal(chip); }
       if (app.tab === 'loadout') { app.lsection = chip; app.loadoutReveal = reveal(chip); lookKind = null; }
@@ -501,7 +515,30 @@
         : PR.UPGRADES.findIndex((id) => { const c = PR.nextCost(s.beacon, id); return c !== null && s.emeralds >= c; });
       return first + Math.max(0, i);
     }
-    const pressedBuy = (id, cost) => { app.welcome = null; app.buyPress = { id, cost, ticks: PRESS_TICKS }; app.flash = { id, age: 0, ticks: M.ticks(0.3) }; app.floatBalance(-cost); };
+    const pressedBuy = (id, cost) => { app.welcome = null; app.buyPress = { id, cost, ticks: PRESS_TICKS }; app.flash = { id, age: 0, ticks: M.ticks(0.3) }; app.sparks = { id, age: 0, ticks: M.ticks(0.3) }; app.shake = null; app.floatBalance(-cost); };
+    // MY-111: the focused Trades row's look, previewed without saving.
+    app.tradePreview = () => {
+      if (app.screen !== 'home_base' || app.settings || !inTrades()) return null;
+      const it = app.items()[app.sel];
+      return it && it.trade ? it.trade : null;
+    };
+    function openLook(id) {
+      run('loadout', null);
+      app.lsection = 'cosmetics'; app.loadoutList.select('cosmetics'); app.loadoutReveal = reveal('cosmetics');
+      const slot = CO.slotOf(id), at = app.loadoutList.ids().indexOf(slot === 'decor' ? id : 'pick:' + slot);
+      app.loadoutList.reveal(at);
+      app.sel = indexOf(slot === 'decor' ? 'look_' + id : 'pick_' + slot);
+      screenId++;
+    }
+    function summary() {
+      const { n, runs } = banked;
+      banked = { n: 0, runs: 0 };
+      if (app.reveal || n <= 0) return null;
+      const costs = PR.UPGRADES.map((id) => PR.nextCost(app.save.beacon, id)).filter((c) => c !== null);
+      const can = app.tabs().some((t) => SHOPS.includes(t) && canBuy(t));
+      if (!can && !costs.length) return null;
+      return { from: app.homeFrom, summary: { n, runs, cost: can ? null : Math.min(...costs) }, ticks: M.ticks(5) };
+    }
     // One shared line for hazards and boss patterns, the first time an open arena with them is focused.
     function hazardLine() {
       const a = app.choice.arena;
@@ -531,7 +568,8 @@
       app.view = 'beacon';
       app.journalList.reset(); app.journalReveal = false; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements';
       app.reveal = reveal('homeBase') ? 'SPEND EMERALDS ON BEACON UPGRADES' : null;
-      app.welcome = app.reveal ? { from: app.homeFrom } : null;
+      const back = summary();
+      app.welcome = app.reveal ? { from: app.homeFrom } : back;
       app.tradeList.reset();
       clearBadge(app.activeTab());
       go('home_base', defaultRow());
@@ -584,7 +622,7 @@
         else if (id === 'reset_progress') return;
         const was = app.tab + ':' + app.view;
         run(id, code);
-        if (app.tab + ':' + app.view !== was) { app.reveal = null; app.flash = null; app.welcome = null; }
+        if (app.tab + ':' + app.view !== was) { app.reveal = null; app.flash = null; app.welcome = null; app.shake = null; app.sparks = null; }
         if (app.screen === 'home_base') clearBadge(app.activeTab());
         return;
       }
@@ -596,22 +634,29 @@
         return;
       }
       if (app.screen === 'home_base' && inWear()) {
-        if (id.startsWith('pick_')) { if (app.peek && app.peek.slot === id.slice(5)) app.sound('deny'); return; }
-        if (id.startsWith('look_')) { if (CO.toggle(app.save, id.slice(5))) { persist(); app.sound('toggle'); } else app.sound('deny'); return; }
+        if (id.startsWith('pick_')) { if (app.peek && app.peek.slot === id.slice(5)) deny(id); return; }
+        if (id.startsWith('look_')) { if (CO.toggle(app.save, id.slice(5))) { lookKind = CO.ITEMS[id.slice(5)].kind; persist(); app.sound('toggle'); } else deny(id); return; }
         if (id === 'goto_trades') { run('trades', code); if (lookKind) { app.tradeList.select(lookKind); app.sel = defaultRow(); app.tradeList.reveal(app.sel - firstRow()); } return; }
       }
       if (app.screen === 'home_base' && app.tab === 'loadout') {
         const c = LOADOUT.find((x) => x.id === id);
-        if (c) { if (PR.equip(app.save, c.choice, c.slot)) { persist(); app.sound('menuMove'); } else app.sound('deny'); return; }
+        if (c) {
+          const l = PR.loadoutOf(app.save), v = c.slot ? PR.variantIn(c.slot) : null;
+          if (c.slot ? (l.variants.includes(v) ? c.choice === v : c.choice !== v) : l.hero === c.choice) return; // MY-110: already equipped
+          if (PR.equip(app.save, c.choice, c.slot)) { persist(); app.sound('menuMove'); } else deny(id);
+          return;
+        }
       }
       if (app.screen === 'home_base' && inTrades() && id.startsWith('trade_')) {
         const it = app.items().find((x) => x.id === id);
-        if (it && CO.buy(app.save, it.trade)) { persist(); app.sound('purchase'); app.sel = indexOf(id); pressedBuy(id, CO.cost(it.trade)); } else app.sound('deny');
+        if (it && bought && bought.id === it.trade) return;
+        if (it && CO.canEquip(app.save, it.trade)) { openLook(it.trade); return; }
+        if (it && CO.buy(app.save, it.trade)) { persist(); app.sound('purchase'); app.sel = indexOf(id); pressedBuy(id, CO.cost(it.trade)); fresh.add('loadout'); bought = { id: it.trade, ticks: M.ticks(0.5) }; } else deny(id);
         return;
       }
       if (app.screen === 'home_base' && app.filterList() && id.startsWith('chip_')) { changeChip((f) => f.select(id.slice(5))); return; }
       if (app.screen === 'home_base' && id.startsWith('table_')) {
-        if (M.Variety.buyTable(app.save, id.slice(6))) { persist(); app.sound('purchase'); pressedBuy(id, M.TUNING.progression.enchants.tableCost); } else app.sound('deny');
+        if (M.Variety.buyTable(app.save, id.slice(6))) { persist(); app.sound('purchase'); pressedBuy(id, M.TUNING.progression.enchants.tableCost); } else deny(id);
         return;
       }
       switch (id) {
@@ -622,7 +667,7 @@
         case 'home_base': openHome(); break;
         case 'beacon': case 'enchant': {
           const next = id === 'enchant' && app.table ? 'table' : 'beacon';
-          if (app.tab === 'beacon' && app.view !== next) app.sound('menuMove');
+          if (app.tab !== 'beacon' || app.view !== next) app.sound('menuMove');
           app.tab = 'beacon'; app.view = next; app.journalReveal = false; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.sel = defaultRow(); break;
         }
         case 'loadout':
@@ -643,7 +688,7 @@
           app.sel = firstRow(); app.journalList.reveal(0); break;
         case 'vitality': case 'recovery': case 'reach': case 'focus': {
           const cost = PR.nextCost(app.save.beacon, id);
-          if (PR.buy(app.save, id)) { persist(); app.sound('purchase'); pressedBuy(id, cost); } else app.sound('deny');
+          if (PR.buy(app.save, id)) { persist(); app.sound('purchase'); pressedBuy(id, cost); } else deny(id);
           break;
         }
         case 'reset_beacon': {
@@ -756,6 +801,9 @@
       if (app.buyPress && --app.buyPress.ticks <= 0) app.buyPress = null;
       if (app.flash && ++app.flash.age >= app.flash.ticks) app.flash = null;
       if (app.float && ++app.float.age >= app.float.ticks) app.float = null;
+      for (const k of ['shake', 'count', 'sparks']) if (app[k] && ++app[k].age >= app[k].ticks) app[k] = null;
+      if (bought && --bought.ticks <= 0) bought = null;
+      if (app.welcome && app.welcome.summary && app.screen === 'home_base' && --app.welcome.ticks <= 0) app.welcome = null;
       if (app.playPress) {
         for (const k of pressed) if (held.has(k)) app.blocked.add(k);
         if (--app.playPress === 0) {
@@ -783,6 +831,7 @@
         }
         if (app.screen === 'home_base' && app.settings) {
           if (act === 'up' || act === 'down') { app.hover = null; app.sel = (app.sel + (act === 'up' ? -1 : 1) + items.length) % items.length; app.sound('menuMove'); }
+          else if ((act === 'left' || act === 'right') && items[app.sel].volume) app.setVolume(items[app.sel].volume, act === 'left' ? -1 : 1);
           else if ((act === 'left' || act === 'right') && items[app.sel].toggle) activate(items[app.sel].id);
           else if (M.Input.CONFIRM.has(k)) { activate(items[app.sel].id, held.has(k) ? k : null); break; }
           else if (k === 'Escape') { closeSettings(); break; }
@@ -905,7 +954,7 @@
         journal: app.journal, pageIds: app.pageIds(), journalReveal: app.journalReveal, loadoutReveal: app.loadoutReveal, pearlReveal: app.screen === 'arenas' ? app.pearlReveal : null, hazardReveal: app.screen === 'arenas' ? app.hazardReveal : null,
         pickTime: app.pickTicks / E.tickHz, pickReveal: app.pickReveal,
         challenge: app.challenge, arenaLayout: app.arenaLayout, curse: app.curse, challengeReveal: app.screen === 'arenas' ? app.challengeReveal : null,
-        activeTab: app.activeTab(), buyPressed: app.buyPress ? app.buyPress.id : null, flash: app.flash ? app.flash.id : null, float: app.float ? app.float.amount : null,
+        activeTab: app.activeTab(), buyPressed: app.buyPress ? app.buyPress.id : null, flash: app.flash ? app.flash.id : null, shake: app.shake ? app.shake.id : null, sparks: app.sparks ? app.sparks.id : null, shownBalance: app.shownBalance(), preview: app.tradePreview(), summary: app.welcome && app.welcome.summary ? app.welcome.summary : null, float: app.float ? app.float.amount : null,
         hoverStation: app.screen === 'home_base' && app.hover && app.hover.startsWith('station:') ? app.hover.slice(8) : null, arenaFrom: app.arenaFrom, settings: app.settings, playPressed: app.playPress > 0, hint: app.screen === 'home_base' ? app.hint() : null,
         prompt: app.promptOn(), hudAlpha: app.hudAlpha(), leaving: app.leaving, controlsFrom: app.controlsFrom,
         profile, homeFrom: app.homeFrom, tab: app.tab, view: app.view, table: app.table, reveal: app.reveal,
