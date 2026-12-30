@@ -65,7 +65,11 @@
       return sectionKeys(J.bestiary.elements);
     }
     if (inJournal(app)) return M.ART.journal_a24.elements;
-    return shopPanel(app.table && app.view === 'table' ? 'enchant' : 'beacon');
+    const kind = app.table && app.view === 'table' ? 'enchant' : 'beacon', list = shopPanel(kind);
+    if (kind !== 'beacon' || !app.save || M.Progression.spent(app.save.beacon) > 0) return list;
+    // MY-73: nothing spent, so no reset.
+    return shopPanels.fresh || (shopPanels.fresh = list.filter((e) => e.id !== 'reset_beacon').map((e) => (e.id === 'beacon_refund' ? Object.assign({}, e, { text: 'POWERS START FROM YOUR NEXT RUN.' })
+      : e.id === 'beacon_note' ? Object.assign({}, e, { text: 'RESET IT LATER FOR A FULL REFUND.' }) : e)));
   }
   // R22 frame (home_a38 Round A): balance moved left for the gear, BACK left, PLAY right.
   const PRESS = 'fonts/MobyardPress-Regular.ttf', SILK = 'fonts/MobyardSilk-Bold.ttf';
@@ -163,6 +167,37 @@
     ]);
   }
   const activeTab = (app) => (app.tab === 'beacon' && app.table && app.view === 'table' ? 'enchant' : app.tab);
+  const tabsOf = (app) => (app.tabs ? app.tabs() : ['beacon', ...(app.table ? ['enchant'] : []), ...(app.journal ? ['journal'] : [])]);
+  // MY-74 / MY-75: yard stations from home_a39.stations. Sign text widths are MobyardSilk 8 advances, fixed so hit and drawn rects match.
+  const SIGN_TEXT_W = { beacon: 42, enchant: 49, loadout: 47, trades: 40, journal: 49 };
+  let stationCache = null;
+  function allStations() {
+    if (stationCache) return stationCache;
+    const H = M.ART.home_a39, S = H.stations;
+    const piece = (k, x, y) => {
+      const p = k === 'enchant_table_a21.icon_table' ? M.ART.enchant_table_a21.pieces.icon_table : H.pieces[k], a = H.animations[k];
+      return { file: p.file, x, y, w: p.frame_size.w, h: p.frame_size.h, frames: a ? a.frames : 1, ms: a ? a.frame_ms[0] : 0 };
+    };
+    return (stationCache = Object.keys(S).filter((id) => S[id] && S[id].rect).map((id) => {
+      const s = S[id], [x, y, w, h] = s.rect, tw = SIGN_TEXT_W[id], sp = s.sprite, sk = s.sparkles;
+      return { id, label: s.sign.text, x, y, w, h,
+        sprite: typeof sp === 'object' ? piece(sp.piece, sp.x, sp.y) : null, sparkles: sk ? piece(sk.piece, sk.x, sk.y) : null,
+        marker: piece(S.marker.piece, x + (w >> 1) - 4, y - 9), badge: { x: x + w - 6, y: y - 4, w: 9, h: 9 },
+        sign: { x: s.sign.cx - ((tw + 8) >> 1), y: s.sign.y, w: tw + 9, h: S.sign.h } };
+    }));
+  }
+  const stations = (app) => { const tabs = tabsOf(app); return allStations().filter((s) => tabs.includes(s.id)); };
+  // The station or tab under the mouse lights both.
+  const hoverTab = (app) => { const m = /^(?:station|item):(\w+)$/.exec(app.hover || ''); return m && tabsOf(app).includes(m[1]) ? m[1] : null; };
+  const stationFrame = (p, now) => (p.frames > 1 ? Math.floor(now / p.ms) % p.frames : 0);
+  // MY-73: shared balance float, rising from just under the balance.
+  function balanceFloat(f, bal) {
+    if (!f) return null;
+    const p = Math.min(1, f.age / f.ticks);
+    return { text: (f.amount < 0 ? '-' : '+') + Math.abs(f.amount), color: f.amount < 0 ? '#ffc4b0' : '#aaf0a0',
+      right: bal.x + bal.w - 10, y: Math.round(bal.y + bal.h + 3 - 10 * p), alpha: p < 0.7 ? 1 : Math.max(0, (1 - p) / 0.3) };
+  }
+  const flashAlpha = (f, id) => (f && f.id === id ? 0.4 * (1 - f.age / f.ticks) : 0);
   const sectionKeys = (list) => list.map((e) => (e.text === 'Q / E CHANGES SECTION' ? Object.assign({}, e, { text: 'Z / C CHANGES SECTION' }) : e));
   let frameBase = null, resetEls = null;
   function frameElements() {
@@ -190,7 +225,7 @@
   // The Home Base frame with the visible tabs placed left to right on the tab strip.
   function homeFrame(app) {
     const base = frameElements();
-    const S = M.ART.home_a39.tab_strip, tabs = app.tabs ? app.tabs() : ['beacon', ...(app.table ? ['enchant'] : []), ...(app.journal ? ['journal'] : [])];
+    const S = M.ART.home_a39.tab_strip, tabs = tabsOf(app);
     const placed = S.order.filter((t) => tabs.includes(t)).map((t, i) => ({ type: 'tab', id: t, label: t.toUpperCase(), x: S.x + i * S.step, y: S.y, w: S.w, h: S.h }));
     const at = base.findIndex((e) => e.type === 'tab');
     return base.slice(0, at).concat(placed, base.slice(at).filter((e) => e.type !== 'tab'));
@@ -335,6 +370,10 @@
         if (!HOME_TYPES.includes(e.type)) continue;
         out.push({ kind: 'item', index: items.findIndex((it) => it.id === e.id), id: e.id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h });
       }
+      if (app.screen === 'home_base' && !settingsOpen(app)) {
+        for (const s of stations(app)) for (const [part, r] of [['station', s], ['sign', s.sign]])
+          out.push({ kind: 'station', part, index: items.findIndex((it) => it.id === s.id), id: s.id, x: L.arenaX + r.x, y: L.arenaY + r.y, w: r.w, h: r.h });
+      }
     } else if (app.screen === 'arenas' || app.screen === 'upgrades') {
       const S = app.screen === 'arenas' ? M.UI.arenaSelect(art, app) : art.upgrades_screen;
       for (const e of S.layout.elements) {
@@ -403,6 +442,6 @@
       effectColor: !F ? C.effect.idle_color : F.base === 'disabled' ? C.effect.disabled_color : C.effect.color };
   }
   const PEARL_REVEAL = { iconX: 32, iconY: 24, x: 46, y: 26 };
-  M.UI = { HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, loadoutRows, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  M.UI = { HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, loadoutRows, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();

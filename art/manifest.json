@@ -77540,6 +77540,136 @@
    }
   },
   {
+   "file": "home_a39/lectern.png",
+   "frame_size": {
+    "w": 16,
+    "h": 17
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "home_a39/armor_stand.png",
+   "frame_size": {
+    "w": 12,
+    "h": 24
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "home_a39/villager_stall.png",
+   "frame_size": {
+    "w": 40,
+    "h": 28
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "home_a39/enchant_sparkles.png",
+   "frame_size": {
+    "w": 24,
+    "h": 8
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "home_a39/sign_normal.png",
+   "frame_size": {
+    "w": 16,
+    "h": 12
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "home_a39/sign_selected.png",
+   "frame_size": {
+    "w": 16,
+    "h": 12
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "home_a39/sign_locked.png",
+   "frame_size": {
+    "w": 16,
+    "h": 12
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "home_a39/brackets_selected.png",
+   "frame_size": {
+    "w": 11,
+    "h": 11
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "home_a39/brackets_hover.png",
+   "frame_size": {
+    "w": 11,
+    "h": 11
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "home_a39/marker.png",
+   "frame_size": {
+    "w": 9,
+    "h": 6
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
    "file": "home_a39/tab_beacon_normal.png",
    "frame_size": {
     "w": 68,
@@ -185547,17 +185677,17 @@
      "x": 7,
      "y": 32
     },
-    "x": 34,
-    "y": 246,
+    "x": 236,
+    "y": 135,
     "ground": {
-     "x": 41,
-     "y": 278
+     "x": 243,
+     "y": 167
     },
     "scene_world": {
-     "x": 13,
-     "y": 296
+     "x": 215,
+     "y": 148
     },
-    "sort_y": 278,
+    "sort_y": 167,
     "colors": {
      "m": "#4e8a3a",
      "l": "#7ab85a",
@@ -185578,17 +185708,17 @@
      "x": 7,
      "y": 32
     },
-    "x": 52,
-    "y": 246,
+    "x": 221,
+    "y": 135,
     "ground": {
-     "x": 59,
-     "y": 278
+     "x": 228,
+     "y": 167
     },
     "scene_world": {
-     "x": 31,
-     "y": 296
+     "x": 200,
+     "y": 148
     },
-    "sort_y": 278,
+    "sort_y": 167,
     "colors": {
      "m": "#8a4a3a",
      "l": "#b86a50",
@@ -185609,17 +185739,17 @@
      "x": 7,
      "y": 32
     },
-    "x": 70,
-    "y": 246,
+    "x": 221,
+    "y": 177,
     "ground": {
-     "x": 77,
-     "y": 278
+     "x": 228,
+     "y": 209
     },
     "scene_world": {
-     "x": 49,
-     "y": 296
+     "x": 200,
+     "y": 204
     },
-    "sort_y": 278,
+    "sort_y": 209,
     "colors": {
      "m": "#2a78c8",
      "l": "#5ab0f0",
@@ -185640,17 +185770,17 @@
      "x": 7,
      "y": 32
     },
-    "x": 115,
-    "y": 246,
+    "x": 236,
+    "y": 177,
     "ground": {
-     "x": 122,
-     "y": 278
+     "x": 243,
+     "y": 209
     },
     "scene_world": {
-     "x": 94,
-     "y": 296
+     "x": 215,
+     "y": 204
     },
-    "sort_y": 278,
+    "sort_y": 209,
     "colors": {
      "m": "#6a3a9a",
      "l": "#9a6ac8",
@@ -185671,17 +185801,17 @@
      "x": 6,
      "y": 25
     },
-    "x": 134,
-    "y": 253,
+    "x": 222,
+    "y": 220,
     "ground": {
-     "x": 140,
-     "y": 278
+     "x": 228,
+     "y": 245
     },
     "scene_world": {
-     "x": 112,
-     "y": 296
+     "x": 200,
+     "y": 252
     },
-    "sort_y": 278,
+    "sort_y": 245,
     "colors": {
      "m": "#8a8a90",
      "l": "#c0c0c8",
@@ -185701,17 +185831,17 @@
      "x": 6,
      "y": 21
     },
-    "x": 152,
-    "y": 257,
+    "x": 30,
+    "y": 308,
     "ground": {
-     "x": 158,
-     "y": 278
+     "x": 36,
+     "y": 329
     },
     "scene_world": {
-     "x": 130,
-     "y": 296
+     "x": 8,
+     "y": 364
     },
-    "sort_y": 278,
+    "sort_y": 329,
     "colors": {
      "m": "#e8e4d0",
      "l": "#ffffff",
@@ -185731,17 +185861,17 @@
      "x": 6,
      "y": 22
     },
-    "x": 168,
-    "y": 256,
+    "x": 78,
+    "y": 307,
     "ground": {
-     "x": 174,
-     "y": 278
+     "x": 84,
+     "y": 329
     },
     "scene_world": {
-     "x": 146,
-     "y": 296
+     "x": 56,
+     "y": 364
     },
-    "sort_y": 278,
+    "sort_y": 329,
     "colors": {
      "m": "#3a8ad0",
      "l": "#7ac0f0",
@@ -185761,17 +185891,17 @@
      "x": 6,
      "y": 23
     },
-    "x": 182,
-    "y": 225,
+    "x": 237,
+    "y": 222,
     "ground": {
-     "x": 188,
-     "y": 248
+     "x": 243,
+     "y": 245
     },
     "scene_world": {
-     "x": 160,
-     "y": 256
+     "x": 215,
+     "y": 252
     },
-    "sort_y": 248,
+    "sort_y": 245,
     "colors": {
      "m": "#2a2234",
      "l": "#4a3e5a",
@@ -185791,17 +185921,17 @@
      "x": 9,
      "y": 23
     },
-    "x": 113,
-    "y": 300,
+    "x": 230,
+    "y": 96,
     "ground": {
-     "x": 122,
-     "y": 323
+     "x": 239,
+     "y": 119
     },
     "scene_world": {
-     "x": 94,
-     "y": 356
+     "x": 211,
+     "y": 84
     },
-    "sort_y": 323,
+    "sort_y": 119,
     "colors": {
      "m": "#d8b040",
      "l": "#f0d070",
@@ -185821,17 +185951,17 @@
      "x": 9,
      "y": 23
     },
-    "x": 136,
-    "y": 300,
+    "x": 174,
+    "y": 96,
     "ground": {
-     "x": 145,
-     "y": 323
+     "x": 183,
+     "y": 119
     },
     "scene_world": {
-     "x": 117,
-     "y": 356
+     "x": 155,
+     "y": 84
     },
-    "sort_y": 323,
+    "sort_y": 119,
     "colors": {
      "w": "#a07848",
      "a": "#3a6ad0",
@@ -185852,17 +185982,17 @@
      "x": 9,
      "y": 23
     },
-    "x": 159,
-    "y": 300,
+    "x": 177,
+    "y": 219,
     "ground": {
-     "x": 168,
-     "y": 323
+     "x": 186,
+     "y": 242
     },
     "scene_world": {
-     "x": 140,
-     "y": 356
+     "x": 158,
+     "y": 248
     },
-    "sort_y": 323,
+    "sort_y": 242,
     "colors": {
      "m": "#8a5a3a",
      "l": "#a06e48",
@@ -188891,13 +189021,127 @@
  },
  "home_a39": {
   "item": "MY-A39",
-  "asset_count": 31,
+  "asset_count": 41,
   "canvas": {
    "w": 640,
    "h": 400
   },
   "placement": "Same as home_base_a16: center this 640x400 layout in the viewport: x += (vw - 640) // 2, y += (vh - 400) // 2.",
   "pieces": {
+   "lectern": {
+    "file": "home_a39/lectern.png",
+    "frame_size": {
+     "w": 16,
+     "h": 17
+    }
+   },
+   "armor_stand": {
+    "file": "home_a39/armor_stand.png",
+    "frame_size": {
+     "w": 12,
+     "h": 24
+    }
+   },
+   "villager_stall": {
+    "file": "home_a39/villager_stall.png",
+    "frame_size": {
+     "w": 40,
+     "h": 28
+    }
+   },
+   "enchant_sparkles": {
+    "file": "home_a39/enchant_sparkles.png",
+    "frame_size": {
+     "w": 24,
+     "h": 8
+    },
+    "frames": 2,
+    "layout": "horizontal strip"
+   },
+   "sign_normal": {
+    "file": "home_a39/sign_normal.png",
+    "frame_size": {
+     "w": 16,
+     "h": 12
+    },
+    "slice": {
+     "left": 1,
+     "top": 1,
+     "right": 2,
+     "bottom": 2
+    },
+    "text_color": "#2a1a08",
+    "background": "#dcb67e",
+    "contrast": 8.83
+   },
+   "sign_selected": {
+    "file": "home_a39/sign_selected.png",
+    "frame_size": {
+     "w": 16,
+     "h": 12
+    },
+    "slice": {
+     "left": 1,
+     "top": 1,
+     "right": 2,
+     "bottom": 2
+    },
+    "text_color": "#2a1a08",
+    "background": "#ffd246",
+    "contrast": 11.65
+   },
+   "sign_locked": {
+    "file": "home_a39/sign_locked.png",
+    "frame_size": {
+     "w": 16,
+     "h": 12
+    },
+    "slice": {
+     "left": 1,
+     "top": 1,
+     "right": 2,
+     "bottom": 2
+    },
+    "text_color": "#f0e8d8",
+    "background": "#3e3832",
+    "contrast": 9.49
+   },
+   "brackets_selected": {
+    "file": "home_a39/brackets_selected.png",
+    "frame_size": {
+     "w": 11,
+     "h": 11
+    },
+    "slice": {
+     "left": 5,
+     "top": 5,
+     "right": 5,
+     "bottom": 5
+    },
+    "usage": "9-slice to the station rect (w,h); centre and edges are transparent"
+   },
+   "brackets_hover": {
+    "file": "home_a39/brackets_hover.png",
+    "frame_size": {
+     "w": 11,
+     "h": 11
+    },
+    "slice": {
+     "left": 5,
+     "top": 5,
+     "right": 5,
+     "bottom": 5
+    },
+    "usage": "9-slice to the station rect (w,h); centre and edges are transparent"
+   },
+   "marker": {
+    "file": "home_a39/marker.png",
+    "frame_size": {
+     "w": 9,
+     "h": 6
+    },
+    "frames": 2
+   },
    "tab_beacon_normal": {
     "file": "home_a39/tab_beacon_normal.png",
     "frame_size": {
@@ -189314,6 +189558,174 @@
    "selected_h": 23,
    "step": 71,
    "usage": "Place tabs left to right from x, step apart. Selected tab is 23 px tall and overlaps the panel_tab top edge by 1 px to join it. Badge: badge piece at (tab.x+62, 49) when the station has a badge and the tab is not selected."
+  },
+  "stations": {
+   "convention": "Rects are layout pixels. Hit area = rect. Draw order per station: sprite, brackets (if hover/selected), marker (if selected), sign, badge.",
+   "beacon": {
+    "rect": [
+     182,
+     262,
+     54,
+     54
+    ],
+    "sprite": "existing scene beacon + beacon_a17 glow",
+    "sign": {
+     "text": "BEACON",
+     "cx": 209,
+     "y": 318
+    },
+    "tab": "beacon"
+   },
+   "enchant": {
+    "rect": [
+     42,
+     246,
+     28,
+     32
+    ],
+    "sprite": {
+     "piece": "enchant_table_a21.icon_table",
+     "x": 48,
+     "y": 260
+    },
+    "sparkles": {
+     "piece": "enchant_sparkles",
+     "x": 44,
+     "y": 248
+    },
+    "sign": {
+     "text": "ENCHANT",
+     "cx": 56,
+     "y": 280
+    },
+    "tab": "enchant"
+   },
+   "loadout": {
+    "rect": [
+     120,
+     194,
+     36,
+     36
+    ],
+    "sprite": {
+     "piece": "armor_stand",
+     "x": 142,
+     "y": 196,
+     "note": "beside the existing scene chest"
+    },
+    "sign": {
+     "text": "LOADOUT",
+     "cx": 138,
+     "y": 230
+    },
+    "tab": "loadout"
+   },
+   "trades": {
+    "rect": [
+     124,
+     292,
+     44,
+     34
+    ],
+    "sprite": {
+     "piece": "villager_stall",
+     "x": 126,
+     "y": 296,
+     "note": "villager face and emerald are baked in"
+    },
+    "sign": {
+     "text": "TRADES",
+     "cx": 146,
+     "y": 282
+    },
+    "tab": "trades"
+   },
+   "journal": {
+    "rect": [
+     156,
+     146,
+     24,
+     24
+    ],
+    "sprite": {
+     "piece": "lectern",
+     "x": 160,
+     "y": 152
+    },
+    "sign": {
+     "text": "JOURNAL",
+     "cx": 168,
+     "y": 172
+    },
+    "tab": "journal"
+   },
+   "sign": {
+    "pieces": {
+     "normal": "sign_normal",
+     "selected": "sign_selected",
+     "locked": "sign_locked"
+    },
+    "w": "text_w + 8 + 1 (shadow)",
+    "h": 12,
+    "x": "cx - (text_w + 8) // 2",
+    "text": {
+     "x": "x+4",
+     "y": "y+2",
+     "font": "MobyardSilk",
+     "size": 8,
+     "color": "piece text_color"
+    },
+    "locked_text": "LATER",
+    "slice": {
+     "left": 1,
+     "top": 1,
+     "right": 2,
+     "bottom": 2
+    }
+   },
+   "brackets": {
+    "hover": "brackets_hover",
+    "selected": "brackets_selected",
+    "usage": "9-slice (5 px insets) to the full rect at rect.x, rect.y"
+   },
+   "marker": {
+    "piece": "marker",
+    "x": "rect.x + rect.w // 2 - 4",
+    "y": "rect.y - 9",
+    "when": "selected station only"
+   },
+   "badge": {
+    "piece": "badge",
+    "x": "rect.x + rect.w - 6",
+    "y": "rect.y - 4",
+    "when": "see home_a38 stations.badge rules; cleared when the station is opened"
+   },
+   "locked": {
+    "veil": "rgba(16,12,24,0.59) over rect",
+    "icon": "loadout_a27.lock centred",
+    "sign": "sign_locked + LATER"
+   }
+  },
+  "animations": {
+   "marker": {
+    "piece": "marker",
+    "frames": 2,
+    "frame_ms": [
+     400,
+     400
+    ],
+    "loop": true,
+    "note": "1 px bob, matches the A38 spec"
+   },
+   "enchant_sparkles": {
+    "piece": "enchant_sparkles",
+    "frames": 2,
+    "frame_ms": [
+     300,
+     300
+    ],
+    "loop": true
+   }
   },
   "buttons": {
    "gear": {

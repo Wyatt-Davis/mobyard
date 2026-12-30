@@ -397,6 +397,13 @@
       const ys = [[0, s, y, s], [s, ih - 2 * s, y + s, h - 2 * s], [ih - s, s, y + h - s, s]];
       for (const [sx, sw, dx, dw] of xs) for (const [sy, sh, dy, dh] of ys) if (dw > 0 && dh > 0) g2.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
     }
+    // 9-slice with separate insets { left, top, right, bottom }.
+    function slice(img, x, y, w, h, i) {
+      const iw = img.width, ih = img.height;
+      const xs = [[0, i.left, x, i.left], [i.left, iw - i.left - i.right, x + i.left, w - i.left - i.right], [iw - i.right, i.right, x + w - i.right, i.right]];
+      const ys = [[0, i.top, y, i.top], [i.top, ih - i.top - i.bottom, y + i.top, h - i.top - i.bottom], [ih - i.bottom, i.bottom, y + h - i.bottom, i.bottom]];
+      for (const [sx, sw, dx, dw] of xs) for (const [sy, sh, dy, dh] of ys) if (sw > 0 && sh > 0 && dw > 0 && dh > 0) g2.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
     function panel(x0, y0, x1, y1, fill, edge) {
       const w = x1 - x0 + 1, h = y1 - y0 + 1;
       if (!fill) { nine(piece('panel_9slice'), x0, y0, w, h); return; }
@@ -1115,6 +1122,21 @@
       const dressed = M.UI.dressed(app), SW = dressed ? A33 : A30, q33 = (k, x, y) => g2.drawImage(images[A33.pieces[k].file], ox + x, oy + y);
       const qs = dressed ? q33 : q30, sec = dressed ? app.lsection || SW.sections.default : app.section || SW.sections.default;
       const frameEls = M.UI.homeFrame(app), current = M.UI.activeTab(app);
+      const hovered = app.screen === 'home_base' && !menuOpen ? M.UI.hoverTab(app) : null;
+      const drawStations = () => {
+        const S = A39.stations, now = Date.now();
+        const blit = (p) => { if (p) g2.drawImage(images[p.file], M.UI.stationFrame(p, now) * p.w, 0, p.w, p.h, ox + p.x, oy + p.y, p.w, p.h); };
+        const cut = (k, r) => { const p = A39.pieces[k]; slice(images[p.file], ox + r.x, oy + r.y, r.w, r.h, p.slice); };
+        for (const st of M.UI.stations(app)) {
+          const on = st.id === current, hot = !on && (hovered === st.id || sel === st.id);
+          blit(st.sprite); blit(st.sparkles);
+          if (on || hot) cut(on ? S.brackets.selected : S.brackets.hover, st);
+          if (on) blit(st.marker);
+          const k = on ? S.sign.pieces.selected : S.sign.pieces.normal;
+          cut(k, st.sign);
+          text(st.label, ox + st.sign.x + 4, oy + st.sign.y + 2, 'skb', 8, A39.pieces[k].text_color);
+        }
+      };
       for (const e of frameEls.concat(M.UI.homePanel(app))) {
         if (trades && ((e.id === A31.reveal.id && !app.tradesReveal) || (e.id === A31.reveal.hint && app.tradesReveal))) continue;
         if (e.type === 'section_switch') {
@@ -1271,10 +1293,13 @@
             const on = M.Cosmetics.worn(s).decor || [];
             for (const id of A35.decor_layout.draw_order) if (on.includes(id)) { const D = A35.decor[id]; g2.drawImage(images[D.file], ox + D.x, oy + D.y); }
           }
+          drawStations();
         } else if (e.type === 'upgrade_row') {
           const U = M.UI.ROW, I = M.UI.upgradeRow(s, e, sel === e.id, app.buyPress);
           rect(e.x, e.y, e.w, e.h, I.fill, I.border, I.thick);
           if (I.stripe) rect(e.x + 1, e.y + 1, 2, e.h - 2, I.stripe);
+          const fl = M.UI.flashAlpha(app.flash, e.id);
+          if (fl > 0) { g2.fillStyle = 'rgba(255,236,160,' + fl.toFixed(3) + ')'; g2.fillRect(ox + e.x + I.thick, oy + e.y + I.thick, e.w - 2 * I.thick, e.h - 2 * I.thick); }
           g2.drawImage(images[e.icon], ox + U.icon.x, oy + e.y + U.icon.dy);
           const nb = text(e.name, ox + U.name.x, oy + e.y + U.name.dy, 'ps', 8, I.nameColor);
           for (let i = 0; i < I.of; i++) put(i < I.rank ? 'pip_on' : 'pip_off', U.name.x + nb.w + U.pips.gap + i * U.pips.step, e.y + U.pips.dy);
@@ -1291,11 +1316,19 @@
       for (const e of frameEls) {
         if (e.type !== 'tab') continue;
         const T = A39.tabs[e.id], on = current === e.id, focus = sel === e.id;
-        q39((on ? T.selected : focus ? T.hover : T.normal).piece, e.x, e.y);
+        q39((on ? T.selected : focus || hovered === e.id ? T.hover : T.normal).piece, e.x, e.y);
         if (on && focus) {
           g2.fillStyle = GOLD;
           g2.fillRect(ox + e.x + 1, oy + e.y + 1, e.w - 2, 1); g2.fillRect(ox + e.x + 1, oy + e.y + 2, 1, e.h - 2); g2.fillRect(ox + e.x + e.w - 2, oy + e.y + 2, 1, e.h - 2);
         }
+      }
+      const FL = app.float && M.UI.balanceFloat(app.float, frameEls.find((e) => e.type === 'balance'));
+      if (FL) {
+        const b = textBitmap(FL.text, 'skb', 8, FL.color), fx = FL.right - b.w;
+        g2.globalAlpha = FL.alpha;
+        rect(fx - 4, FL.y - 3, b.w + 8, b.h + 6, INK, FL.color);
+        text(FL.text, ox + fx, oy + FL.y, 'skb', 8, FL.color);
+        g2.globalAlpha = 1;
       }
       const HM = M.UI.HOME;
       if (app.hint) say(HM.hint, app.hint());
