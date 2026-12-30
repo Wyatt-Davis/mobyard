@@ -13605,8 +13605,8 @@
   {
    "file": "screens/logo.png",
    "frame_size": {
-    "w": 228,
-    "h": 39
+    "w": 342,
+    "h": 63
    },
    "kind": "screen",
    "facing": null,
@@ -79542,10 +79542,12 @@
    "logo": {
     "file": "screens/logo.png",
     "frame_size": {
-     "w": 228,
-     "h": 39
+     "w": 342,
+     "h": 63
     },
-    "text": "MOBYARD"
+    "text": "MOBYARD",
+    "offset_y": -7,
+    "panel_gap": 8
    },
    "panel_9slice": {
     "file": "screens/panel_9slice.png",
@@ -79643,8 +79645,8 @@
      {
       "type": "image",
       "piece": "logo",
-      "x": 206,
-      "y": 44
+      "x": 149,
+      "y": 41
      },
      {
       "type": "image",

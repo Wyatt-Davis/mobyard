@@ -653,6 +653,11 @@
       seen: C.seen(save.stats), mobs: P.bestiary.mobs, owned: (save.cosmetics || []).length, total: C.IDS.length };
   }
   const titleTop = (L, app) => Math.floor(L.viewH / 2) - (60 + 15 * (app && app.items ? app.items().length : 4));
+  // MY-133: the Title logo, 1:1 and centred above the menu panel.
+  function logoRect(L, app) {
+    const p = M.ART.screens.pieces.logo, { w, h } = p.frame_size;
+    return { x: Math.floor(L.viewW / 2) - Math.floor(w / 2), y: titleTop(L, app) + p.offset_y, w, h };
+  }
   function menuTop(screen, L, app) {
     const cy = Math.floor(L.viewH / 2);
     if (screen === 'gameover' && app && app.runEnd) { const o = gameOverLayout(app, L); return o.y + o.buttons; }
@@ -977,6 +982,6 @@
   const COMBO = { title: 'COMBO UNLOCKS', x: 16, y: 30, w: 608, h: 356, titleY: 42, subY: 65, gap: 16, rowX: 32, rowY: 80, rowW: 284, rowH: 32, step: 34, colGap: 8,
     strip: { y: 288, h: 54, slotX: 136, slotW: 112 }, back: COMBO_BACK, empty: 'BEAT A BOSS WAVE TO PICK ONE',
     status: { earned: 'EARNED', locked: 'LOCKED', next: 'NEXT', ground: 'ON THE GROUND' }, subs: ['REACH THE xN COMBO IN A RUN TO UNLOCK EACH ONE', 'CHAIN KILLS TO RAISE YOUR COMBO'] };
-  M.UI = { unlockView, cardDetail, lookPreview, shakeX, sparks, tradePreview, GEAR_VOL, SELECT, difficultyLines, difficultyInfo, arenaBrief, arenaCard, newTag, enchantDetail, enchantCard, pickContext, pickCards, comboEffect, comboRows, stripLine, END, LIST, endLayout, listLayout, endStats, victoryHelp, causeText, nextGoal, wrap2, PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  M.UI = { unlockView, cardDetail, lookPreview, shakeX, sparks, tradePreview, GEAR_VOL, SELECT, difficultyLines, difficultyInfo, arenaBrief, arenaCard, newTag, enchantDetail, enchantCard, pickContext, pickCards, comboEffect, comboRows, stripLine, END, LIST, endLayout, listLayout, endStats, victoryHelp, causeText, nextGoal, wrap2, PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, logoRect, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();

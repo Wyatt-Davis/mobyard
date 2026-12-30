@@ -1070,14 +1070,14 @@
    "kind": "music",
    "loop": true,
    "volume": 0.5,
-   "bytes": 897140,
-   "durationSec": 64.05,
-   "title": "4 Chiptunes (Adventure) (Juhani Junkala [Chiptune Adventures] 4. Stage Select.ogg)",
-   "author": "Juhani Junkala (SubspaceAudio)",
+   "bytes": 956058,
+   "durationSec": 68.26,
+   "title": "Where was I? (WereWasI.ogg)",
+   "author": "yd",
    "license": "CC0-1.0",
    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-   "sourceUrl": "https://opengameart.org/content/4-chiptunes-adventure",
-   "edits": "looped 3x; loudness-normalized; transcoded to stereo 112 kbps mp3"
+   "sourceUrl": "https://opengameart.org/content/where-was-i",
+   "edits": "loudness-normalized; transcoded to stereo 112 kbps mp3"
   },
   "music.home": {
    "file": "audio/music.home.mp3",

@@ -1747,9 +1747,8 @@
       dim(app.screen === 'title' && app.demo ? 0.3 : undefined);
       const box = (w, h) => { const x = cx - w / 2, y = cy - h / 2; panel(x, y, x + w - 1, y + h - 1); return { x, y }; };
       if (app.screen === 'title') {
-        const logo = piece('logo');
-        const top = M.UI.titleTop(layout, app);
-        g2.drawImage(logo, cx - Math.floor(logo.width / 2), top);
+        const top = M.UI.titleTop(layout, app), logo = M.UI.logoRect(layout, app);
+        g2.drawImage(piece('logo'), logo.x, logo.y);
         const end = top + 64 + 30 + 30 * app.items().length;
         panel(cx - 110, top + 64, cx + 109, end);
         menu(app, cx);
