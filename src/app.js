@@ -158,6 +158,20 @@
     app.victoryTicks = 0;
     app.finished = false;
     app.runEnd = null;
+    app.bestBefore = 0; app.cause = null; app.unlockList = null;
+    let cameFrom = 0;
+    const moreItems = () => {
+      const n = app.runEnd ? app.runEnd.unlocks.length - M.TUNING.progression.shared.unlocksShown : 0;
+      return n > 0 ? [{ id: 'more', label: '+' + n + ' MORE' }] : [];
+    };
+    // MY-96: the full unlock list sits over the same screen.
+    function scrollList(n) {
+      const L = app.unlockList, to = Math.max(0, Math.min(app.runEnd.unlocks.length - M.UI.LIST.rows, L.top + n));
+      if (to === L.top) return false;
+      L.top = to;
+      return true;
+    }
+    function closeList() { app.unlockList = null; app.hover = null; app.sel = indexOf('more'); screenId++; }
     const progressing = (g) => !!g && !!g.features.progression1;
     // Ends the current run and banks it once.
     function endRun(keepBest) {
@@ -214,10 +228,10 @@
         ];
         case 'leave_confirm': return [{ id: 'cancel', label: 'CANCEL' }, { id: 'confirm', label: app.leaving === 'restart' ? 'RESTART' : 'QUIT', danger: true }];
         case 'victory':
-          if (!app.finished) return [{ id: 'keep_going', label: 'KEEP GOING' }, { id: 'finish', label: 'FINISH' }, { id: 'home_base', label: 'FINISH & HOME' }];
+          if (!app.finished) return [{ id: 'keep_going', label: 'KEEP GOING' }, { id: 'finish', label: 'FINISH' }, { id: 'home_base', label: 'FINISH & HOME' }, ...moreItems()];
           // falls through
         case 'gameover': return [{ id: 'retry', label: 'RETRY' }, { id: 'arenas', label: 'ARENA SELECT' },
-          ...(app.runEnd ? [{ id: 'home_base', label: 'HOME BASE' }] : []), { id: 'title', label: 'TITLE' }];
+          ...(app.runEnd ? [{ id: 'home_base', label: 'HOME BASE' }] : []), { id: 'title', label: 'TITLE' }, ...moreItems()];
         case 'home_base': {
         if (app.settings) return [
           { id: 'sound', label: 'SOUND: ' + (app.save.muted ? 'OFF' : 'ON'), toggle: true },
@@ -287,7 +301,7 @@
     let screenId = 0;
     const go = (screen, sel = 0) => {
       app.hudFade = ENDS.includes(screen) && app.screen === 'playing' ? 0 : null;
-      app.screen = screen; app.sel = sel; app.hover = null; screenId++;
+      app.screen = screen; app.sel = sel; app.hover = null; screenId++; app.unlockList = null; cameFrom = 0;
       app.playPress = 0; app.buyPress = null; app.flash = null; app.float = null; app.laterHint = false; app.peek = null;
       if (screen !== 'arenas') app.arenaFrom = null;
       if (screen !== 'controls') app.controlsFrom = null;
@@ -324,6 +338,7 @@
         return t.kind === 'slot' && g.state === 'playing' && g.selectWeapon(t.id);
       }
       if (guarded() || app.playPress) return false;
+      if (app.unlockList || t.kind === 'list_back') { if (!app.unlockList || t.kind !== 'list_back') return false; closeList(); return true; }
       if (t.kind === 'close') { if (!app.settings || app.screen !== 'home_base') return false; closeSettings(); return true; }
       if (app.screen === 'home_base' && (app.settings || ['reset_progress', 'sound', 'fullscreen', 'controls'].includes(t.id)) &&
         (t.kind !== 'item' || !app.items().some((i) => i.id === t.id))) return false;
@@ -400,6 +415,8 @@
       app.save.lastArena = app.choice.arena; app.save.lastDifficulty = app.choice.difficulty;
       app.promptTicks = (live ? app.save.runs === 0 : !!opts.qa && !!opts.prompt) ? 0 : null;
       foldOpening(app.session.game);
+      app.bestBefore = app.best(); app.cause = null;
+      app.session.game.on((type, d) => { if (type === 'heroHurt' && d.hp <= 0) app.cause = d.source || null; });
       if (opts.onRun) opts.onRun(app.session.game);
       persist();
       go('playing');
@@ -450,6 +467,7 @@
     }
     // MY-77: the wheel scrolls the open list and keeps focus on a visible row.
     app.wheel = (n) => {
+      if (app.unlockList) return !!n && scrollList(n);
       if (app.screen !== 'home_base' || app.settings || app.playPress || !n) return false;
       app.laterHint = false;
       const f = app.filterList();
@@ -634,6 +652,7 @@
           go('home_base', defaultRow()); break;
         case 'restart': case 'quit': askLeave(id); break;
         case 'start': case 'retry': app.start(); break;
+        case 'more': app.unlockList = { top: 0 }; app.hover = null; screenId++; break;
         case 'keep_going': {
           app.runEnd = null;
           const g = app.game();
@@ -746,6 +765,11 @@
           activate('play', null);
           break;
         }
+        if (app.unlockList) {
+          if (act === 'up' || act === 'down') { if (scrollList(act === 'up' ? -1 : 1)) app.sound('menuMove'); }
+          else if (M.Input.CONFIRM.has(k) || k === 'Escape') { if (held.has(k)) app.suppress.add(k); closeList(); break; }
+          continue;
+        }
         if (app.screen === 'home_base' && app.settings) {
           if (act === 'up' || act === 'down') { app.hover = null; app.sel = (app.sel + (act === 'up' ? -1 : 1) + items.length) % items.length; app.sound('menuMove'); }
           else if ((act === 'left' || act === 'right') && items[app.sel].toggle) activate(items[app.sel].id);
@@ -822,6 +846,15 @@
           continue;
         }
         const row = app.screen === 'leave_confirm' || app.screen === 'victory' || app.screen === 'enchant' || app.screen === 'reset_confirm' || (app.screen === 'gameover' && !!app.runEnd);
+        const more = items.length - 1;
+        if (items[more].id === 'more' && (act === 'up' || act === 'down' || act === 'left' || act === 'right')) {
+          // Down and Left/Right keep their old order along the button row.
+          if (app.sel === more) { if (act !== 'down') continue; app.sel = cameFrom; }
+          else if (act === 'up') { cameFrom = app.sel; app.sel = more; }
+          else app.sel = (app.sel + (act === 'left' ? -1 : 1) + more) % more;
+          app.sound('menuMove');
+          continue;
+        }
         if (act === 'up' || (row && act === 'left')) { app.sel = (app.sel - 1 + items.length) % items.length; app.sound('menuMove'); }
         else if (act === 'down' || (row && act === 'right')) { app.sel = (app.sel + 1) % items.length; app.sound('menuMove'); }
         else if ((act === 'left' || act === 'right') && items[app.sel].volume) app.setVolume(items[app.sel].volume, act === 'left' ? -1 : 1);
@@ -847,7 +880,7 @@
         choice: Object.assign({}, app.choice),
         muted: app.save.muted, best: app.best(), fullscreen: app.fullscreen, runs: app.runs,
         menuIds: items.map((i) => i.id),
-        victoryTime: app.victoryTicks / E.tickHz, finished: app.finished,
+        victoryTime: app.victoryTicks / E.tickHz, finished: app.finished, cause: app.cause, unlockList: app.unlockList ? app.unlockList.top : null,
         runEnd: app.runEnd ? { emeralds: app.runEnd.emeralds, paid: app.runEnd.paid, rewards: app.runEnd.rewards, unlocks: app.runEnd.unlocks.map((u) => u.id) } : null,
         progress: JSON.parse(JSON.stringify({ runs: app.save.runs, emeralds: app.save.emeralds, beacon: app.save.beacon, medals: app.save.medals, arenas: app.save.arenas, stats: app.save.stats, revealed: app.save.revealed, enchants: app.save.enchants, advancements: app.save.advancements, loadout: app.save.loadout, cosmetics: app.save.cosmetics })),
         laterTabs: app.laterTabs(), badges: app.screen === 'home_base' ? app.badges() : [], welcome: app.welcome ? app.welcome.from : null, chip: (app.filterList() || app.tradeList).chip, scroll: (app.filterList() || app.tradeList).top, peek: app.peek ? app.peek.id : null,

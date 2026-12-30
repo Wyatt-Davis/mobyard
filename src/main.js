@@ -72,6 +72,7 @@
   // MY8 mouse wheel: down = next, up = previous, one slot per notch; only during play.
   const wheel = M.Weapons.createWheel(), listWheel = M.FilterList.createWheel();
   window.addEventListener('wheel', (e) => {
+    if (app && (app.screen === 'gameover' || app.screen === 'victory')) { e.preventDefault(); wheel.reset(); app.wheel(listWheel(e.deltaY, e.deltaMode)); return; }
     if (app && (app.screen === 'home_base' || app.screen === 'reset_confirm')) {
       e.preventDefault(); wheel.reset();
       if (app.wheel(listWheel(e.deltaY, e.deltaMode))) app.hoverAt(target(e));

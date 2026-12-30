@@ -6,21 +6,74 @@
 
   const MENU_W = 160, MENU_H = 24, MENU_STEP = 30;
   // Top of each screen's button list, in native viewport pixels.
-  // Game over panel, grown to fit the run-end rows.
+  // MY-95: one two-column frame for Game Over and Victory, in 640x400 coordinates.
+  const END = { x: 40, w: 560, h: 272, top: 62, left: 88, right: 332, col: 220, pitch: 14, cause: 42, over: 134, emeralds: 148, source: 180, rows: 20, divider: 208, buttons: 220, help: 253, more: 64 };
+  const LIST = { w: 280, rows: 8, step: 30, top: 44 };
+  const HELP = { keep_going: 'KEEP PLAYING ENDLESS WAVES', finish: 'END THE RUN AND BANK YOUR REWARDS', home_base: 'END THE RUN, THEN GO TO HOME BASE' };
+  const endButtons = {};
+  function endLayout(app) {
+    const open = app.screen === 'victory' && !app.finished, key = open ? 'victory' : 'finished', h = open ? END.h : END.buttons + 40, endY = Math.floor((400 - h) / 2);
+    const buttons = endButtons[key] || (endButtons[key] = M.ART.progression_a15.victory.layouts[key].elements.filter((e) => e.type === 'menu_item')
+      .map((e) => Object.assign({}, e, { y: endY + END.buttons, text_y: endY + END.buttons + 8 })));
+    return { x: END.x, y: endY, w: END.w, h, buttons, more: { x: END.right + END.col - END.more, y: endY + END.top - 4, w: END.more, h: 16 } };
+  }
+  function listLayout(app) {
+    const n = Math.min(LIST.rows, app.runEnd.unlocks.length), h = LIST.top + n * LIST.step + 44, x = 320 - LIST.w / 2, y = Math.floor((400 - h) / 2);
+    return { x, y, w: LIST.w, h, n, back: { x: 320 - 64, y: y + h - 38, w: 128, h: MENU_H } };
+  }
   function gameOverLayout(app, L) {
     const end = app && app.runEnd;
-    const n = end ? Math.min(end.unlocks.length, M.TUNING.progression.shared.unlocksShown) : 0;
-    const stats = 44, emeralds = stats + 5 * 14 + 4, source = emeralds + 31, unlocks = emeralds + 44;
-    const buttons = end ? (n ? unlocks + 16 + n * 30 + 4 : emeralds + 48) : 146;
-    const h = end ? buttons + MENU_STEP + MENU_H + 12 : 260, w = end ? 300 : 260;
-    const x = Math.floor(L.viewW / 2) - w / 2, y = Math.floor(L.viewH / 2) - Math.floor(h / 2);
-    // Four buttons sit in a 2 × 2 grid.
-    const rects = end ? [0, 1, 2, 3].map((i) => ({ x: x + 18 + (i % 2) * 136, y: y + buttons + Math.floor(i / 2) * MENU_STEP, w: 128, h: MENU_H })) : null;
-    return { x, y, w, h, stats, emeralds, source, unlocks, buttons, n, rects, inset: end ? 40 : 20 };
+    if (!end) return { x: Math.floor(L.viewW / 2) - 130, y: Math.floor(L.viewH / 2) - 130, w: 260, h: 260, buttons: 146, n: 0, rects: null, inset: 20 };
+    const E = endLayout({ screen: 'gameover' }), at = (r) => ({ x: L.arenaX + r.x, y: L.arenaY + r.y, w: r.w, h: r.h });
+    return Object.assign(at(E), { stats: END.top, emeralds: END.emeralds, source: END.source, unlocks: END.top, buttons: END.buttons,
+      n: Math.min(end.unlocks.length, M.TUNING.progression.shared.unlocksShown), rects: E.buttons.map(at), inset: END.left - END.x });
   }
   function victoryLayout(app) {
     const V = M.ART.progression_a15.victory;
     return V.layouts[app.finished ? 'finished' : 'victory'];
+  }
+  function endStats(app) {
+    const g = app.game(), f = M.Hud.scoreText, pts = g.score.points, was = app.bestBefore || 0, beat = was > 0 && pts > was;
+    return { rows: [[app.screen === 'victory' && !app.finished ? 'SCORE SO FAR' : 'SCORE', f(pts)], ['WAVE', f(g.wave.number || g.wave.start)], ['KILLS', f(g.kills)],
+      ['BEST COMBO', 'x' + f(g.score.best)], [beat ? 'NEW BEST' : 'BEST SCORE', f(Math.max(app.best(), pts))]],
+    over: beat ? '+' + f(pts - was) + ' OVER OLD BEST' : null };
+  }
+  function victoryHelp(app) {
+    const it = app.screen === 'victory' && !app.finished ? app.items()[app.sel] : null;
+    return (it && HELP[it.id]) || null;
+  }
+  // MY-97: what dealt the last hit.
+  const SLOTS = ['zombie', 'spider', 'skeleton', 'creeper', 'ravager'];
+  function causeText(game, src) {
+    if (!src) return null;
+    if (src === 'tnt') return 'CAUGHT IN A TNT BLAST';
+    if (src === 'fire') return 'DEFEATED BY FIRE';
+    const all = M.TUNING.biomes.roster, here = game.features.biomes && all[game.arenaId];
+    if (SLOTS.includes(src)) return 'DEFEATED BY ' + (here && here[src] ? here[src].name : src).toUpperCase();
+    for (const r of Object.values(all)) for (const s of SLOTS) if (r[s] && r[s].id === src) return 'DEFEATED BY ' + r[s].name.toUpperCase();
+    return null;
+  }
+  function nextGoal(app) {
+    const g = app.game && app.game(), s = app.save, PR = M.Progression;
+    if (!g || !g.goals || !app.runEnd || app.runEnd.unlocks.length || !M.ART.journal_a24) return null;
+    const nether = PR.isOpen(s, 'nether'), six = M.Arena.IDS.every((a) => PR.isOpen(s, a));
+    let best = null;
+    for (const id of PR.ADV) {
+      if (s.advancements.includes(id) || (!nether && (id === 'underwater' || id === 'end')) || (!six && (id === 'bronzeAll' || id === 'bossAll'))) continue;
+      const r = journalRow(s, id);
+      if (!best || r.progress / r.goal > best.progress / best.goal) best = r;
+    }
+    return best && goalView(s, best.id, false);
+  }
+  // Breaks a Silk line at the space nearest its middle when it is too wide.
+  function wrap2(t, max) {
+    if (silkWidth(t) <= max) return [t];
+    let cut = -1, gap = Infinity;
+    for (let i = t.indexOf(' '); i > 0; i = t.indexOf(' ', i + 1)) {
+      const d = Math.max(silkWidth(t.slice(0, i)), silkWidth(t.slice(i + 1)));
+      if (d < gap) { gap = d; cut = i; }
+    }
+    return cut < 0 ? [t] : [t.slice(0, cut), t.slice(cut + 1)];
   }
   const inJournal = (app) => !!(app.journal && app.tab === 'journal' && M.ART.journal_a24);
   const inLoadout = (app) => !!(app.journal && app.tab === 'loadout' && M.ART.loadout_a27);
@@ -544,9 +597,13 @@
     const art = M.ART, out = [];
     const items = app.items();
     const top = menuTop(app.screen, L, app);
-    if (app.screen === 'gameover' && app.runEnd) {
-      const o = gameOverLayout(app, L);
-      items.forEach((it, i) => out.push(Object.assign({ kind: 'item', index: i, id: it.id }, o.rects[i])));
+    if ((app.screen === 'gameover' && app.runEnd) || app.screen === 'victory') {
+      const put = (kind, index, id, r) => out.push({ kind, index, id, x: L.arenaX + r.x, y: L.arenaY + r.y, w: r.w, h: r.h });
+      if (app.unlockList) { put('list_back', app.sel, 'list_back', listLayout(app).back); return out; }
+      const E = endLayout(app);
+      for (const e of E.buttons) put('item', items.findIndex((it) => it.id === e.id), e.id, e);
+      const m = items.findIndex((it) => it.id === 'more');
+      if (m >= 0) put('item', m, 'more', E.more);
     } else if (top !== null) {
       items.forEach((it, i) => {
         const r = menuRect(L, i, top, app.screen);
@@ -558,8 +615,8 @@
         if (e.type !== 'enchant_card' || !items[e.index]) continue;
         out.push({ kind: 'item', index: e.index, id: items[e.index].id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h });
       }
-    } else if (app.screen === 'victory' || app.screen === 'home_base' || app.screen === 'reset_confirm') {
-      const list = app.screen === 'victory' ? victoryLayout(app).elements : homeLayout(app);
+    } else if (app.screen === 'home_base' || app.screen === 'reset_confirm') {
+      const list = homeLayout(app);
       for (const e of list) {
         if (e.type === 'later_tab') { out.push({ kind: 'later', part: 'tab', index: Math.max(0, app.sel || 0), id: e.id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h }); continue; }
         if (!HOME_TYPES.includes(e.type)) continue;
@@ -697,6 +754,6 @@
   }
   // MY-81: the in-run upgrades screen.
   const COMBO = { title: 'COMBO UNLOCKS', titleY: 60, subY: 82, gap: 16, subs: ['REACH THE xN COMBO IN A RUN TO UNLOCK EACH ONE', 'CHAIN KILLS TO RAISE YOUR COMBO'] };
-  M.UI = { PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  M.UI = { END, LIST, endLayout, listLayout, endStats, victoryHelp, causeText, nextGoal, wrap2, PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();

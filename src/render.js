@@ -929,17 +929,13 @@
     const fill = box;
     function menu(app, cx) {
       const top = M.UI.menuTop(app.screen, layout, app);
-      const grid = app.screen === 'gameover' && app.runEnd ? M.UI.gameOverLayout(app, layout).rects : null;
       app.items().forEach((it, i) => {
         const st = art.screens.menu_states[i === app.sel ? 'selected' : 'normal'];
-        const { x, y: yy, w } = grid ? grid[i] : M.UI.menuRect(layout, i, top, app.screen);
-        const side = !!grid || app.screen === 'leave_confirm', on = i === app.sel;
+        const { x, y: yy, w } = M.UI.menuRect(layout, i, top, app.screen);
+        const side = app.screen === 'leave_confirm', on = i === app.sel;
         if (it.danger) {
           fill(x, yy, w, 24, on ? GOLD : '#c0504a');
           fill(x + (on ? 2 : 1), yy + (on ? 2 : 1), w - (on ? 4 : 2), 24 - (on ? 4 : 2), on ? '#5a1c20' : '#3a1418');
-        } else if (grid) {
-          const A = art.progression_a15, ns = A.victory.menu_states_narrow[i === app.sel ? 'selected' : 'normal'];
-          g2.drawImage(images[A.pieces[ns.piece].file], x, yy);
         } else nine(piece(st.piece), x, yy, w, 24, 3);
         if (it.volume) { drawVolume(it, app.save.volume[it.volume], { x, y: yy }, st.color); return; }
         const font = it.label.length > 16 ? 'skb' : 'ps';
@@ -1092,51 +1088,102 @@
       glyph(e.label.text, ox + e.label.x, oy + e.label.y, e.label);
       glyph(fillIn(e.value.text, { emeralds: n }), ox + e.value.x, oy + e.value.y, e.value);
     }
-    function drawUnlocks(u, ox, oy, list) {
-      if (!list.length) return;
-      const max = M.TUNING.progression.shared.unlocksShown, shown = list.slice(0, max);
-      glyph(u.heading.text, ox + u.heading.x, oy + u.heading.y, u.heading);
-      if (list.length > max) glyph(fillIn(u.more.text, { unlocks_more: list.length - max }), ox + u.more.x, oy + u.more.y, u.more);
-      shown.forEach((it, i) => {
-        const r = u.rows[i];
-        g2.drawImage(p15(r.piece), ox + r.x, oy + r.y);
-        const icon = A15.unlock_icons[it.id] && typeof A15.unlock_icons[it.id] === 'string' ? A15.unlock_icons[it.id] : A15.unlock_icons.other;
-        const pc4 = it.cosmetic ? art.trades_a31.pieces[art.trades_a31.items[it.cosmetic].icon] : it.weapon ? art.journal_a30.pieces[art.journal_a30.mastery.slots[it.weapon].icon] : null;
-        if (pc4) {
-          const b = r.icon.box, k = Math.min(1, b.w / pc4.frame_size.w, b.h / pc4.frame_size.h);
-          const w = Math.round(pc4.frame_size.w * k), h = Math.round(pc4.frame_size.h * k);
-          g2.drawImage(images[pc4.file], ox + b.x + Math.floor((b.w - w) / 2), oy + b.y + Math.floor((b.h - h) / 2), w, h);
-        } else if (it.adv && art.journal_a24) {
-          const pc = art.journal_a24.pieces[art.journal_a24.advancements[it.adv].icon], b = r.icon.box;
-          g2.drawImage(images[pc.file], ox + b.x + Math.floor((b.w - pc.frame_size.w) / 2), oy + b.y + Math.floor((b.h - pc.frame_size.h) / 2));
-        } else g2.drawImage(it.id === 'pearl' ? images[A23.unlock_icon.icon.file] : p15(icon), ox + r.icon.box.x, oy + r.icon.box.y);
-        glyph(it.label, ox + r.name.x, oy + r.name.y, r.name);
-        if (it.reward > 0) {
-          const v = r.reward.value, s = '+' + it.reward, ic = r.reward.icon;
-          glyph(s, ox + v.x, oy + v.y, v);
-          const b = textBitmap(s, v.font.includes('MobyardPress') ? 'ps' : 'skb', v.size, v.color);
-          g2.drawImage(p15(ic.piece), ox + v.x - (b.adv + 2) - ic.gap - A15.pieces[ic.piece].frame_size.w, oy + ic.y);
-        }
-      });
-    }
-    function drawVictory(app) {
-      const V = A15.victory, L = M.UI.victoryLayout(app), ox = layout.arenaX, oy = layout.arenaY;
-      const g = app.game(), end = app.runEnd;
-      const v = { score: g.score.points, wave: g.wave.number || g.wave.start, kills: g.kills, highest_multiplier: g.score.best, best_score: Math.max(app.best(), g.score.points) };
-      const shift = end.unlocks.length ? 0 : V.no_unlocks_shift_x;
-      const items = app.items();
-      for (const e of L.elements) {
-        if (e.type === 'image') g2.drawImage(p15(e.piece), ox + e.x, oy + e.y);
-        else if (e.type === 'text') glyph(fillIn(e.text, v), ox + e.x + (e.id === 'heading' ? 0 : shift), oy + e.y, e);
-        else if (e.type === 'emeralds_row') drawEmeralds(e, ox + shift, oy, end.emeralds);
-        else if (e.type === 'unlocks') drawUnlocks(e, ox, oy, end.unlocks);
-        else if (e.type === 'menu_item') {
-          const st = (e.states ? V[e.states] : V.menu_states)[items[app.sel].id === e.id ? 'selected' : 'normal'];
-          g2.drawImage(p15(st.piece), ox + e.x, oy + e.y);
-          const it = items.find((q) => q.id === e.id);
-          glyph(e.id === 'home_base' && it ? it.label : e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
-        }
+    function drawUnlock(r, ox, oy, it) {
+      g2.drawImage(p15(r.piece), ox + r.x, oy + r.y);
+      const icon = A15.unlock_icons[it.id] && typeof A15.unlock_icons[it.id] === 'string' ? A15.unlock_icons[it.id] : A15.unlock_icons.other;
+      const pc4 = it.cosmetic ? art.trades_a31.pieces[art.trades_a31.items[it.cosmetic].icon] : it.weapon ? art.journal_a30.pieces[art.journal_a30.mastery.slots[it.weapon].icon] : null;
+      if (pc4) {
+        const b = r.icon.box, k = Math.min(1, b.w / pc4.frame_size.w, b.h / pc4.frame_size.h);
+        const w = Math.round(pc4.frame_size.w * k), h = Math.round(pc4.frame_size.h * k);
+        g2.drawImage(images[pc4.file], ox + b.x + Math.floor((b.w - w) / 2), oy + b.y + Math.floor((b.h - h) / 2), w, h);
+      } else if (it.adv && art.journal_a24) {
+        const pc = art.journal_a24.pieces[art.journal_a24.advancements[it.adv].icon], b = r.icon.box;
+        g2.drawImage(images[pc.file], ox + b.x + Math.floor((b.w - pc.frame_size.w) / 2), oy + b.y + Math.floor((b.h - pc.frame_size.h) / 2));
+      } else g2.drawImage(it.id === 'pearl' ? images[A23.unlock_icon.icon.file] : p15(icon), ox + r.icon.box.x, oy + r.icon.box.y);
+      glyph(it.label, ox + r.name.x, oy + r.name.y, r.name);
+      if (it.reward > 0) {
+        const v = r.reward.value, s = '+' + it.reward, ic = r.reward.icon;
+        glyph(s, ox + v.x, oy + v.y, v);
+        const b = textBitmap(s, v.font.includes('MobyardPress') ? 'ps' : 'skb', v.size, v.color);
+        g2.drawImage(p15(ic.piece), ox + v.x - (b.adv + 2) - ic.gap - A15.pieces[ic.piece].frame_size.w, oy + ic.y);
       }
+    }
+    function drawStats(app, x, y, w, pitch, font) {
+      const S = M.UI.endStats(app);
+      S.rows.forEach(([k, v], i) => {
+        const c = i === 4 ? GOLD : CREAM;
+        text(k, x, y + i * pitch, font, 8, c);
+        text(v, x + w, y + i * pitch, font, 8, c, 'right');
+      });
+      return S.over;
+    }
+    function drawNextGoal(R, x, y, w) {
+      const lines = M.UI.wrap2(R.requirement, w - 40), top = Math.max(16, lines.length * 11 - 4), h = 10 + top + 44;
+      framed(x, y, w, h, R.border, R.fill);
+      g2.drawImage(images[R.file], x + 8, y + 10 + Math.floor((top - 16) / 2));
+      lines.forEach((s, i) => text(s, x + 32, y + 10 + Math.floor((top - (lines.length * 11 - 4)) / 2) + i * 11, 'skb', 8, R.titleColor));
+      const by = y + 10 + top + 10, bw = 140, fw = Math.round((bw - 2) * R.progress / R.goal);
+      framed(x + 8, by, bw, 7, '#4a4258', '#0e0c12');
+      if (fw > 0) fill(x + 9, by + 1, fw, 5, R.barColor);
+      text(R.count, x + w - 8, by, 'skb', 8, '#ece2cc', 'right');
+      const rb = text(R.rewardText, x + 8, by + 18, 'skb', 8, R.rewardColor);
+      if (R.emeralds) {
+        g2.drawImage(p24('emerald_inline'), x + 8 + rb.w + 5, by + 17);
+        text(R.reward, x + 8 + rb.w + 15, by + 18, 'skb', 8, R.rewardColor);
+      }
+    }
+    function drawUnlockList(app) {
+      const U = M.UI, B = U.listLayout(app), list = app.runEnd.unlocks, top = app.unlockList.top, ox = layout.arenaX, oy = layout.arenaY;
+      dim();
+      nine(p15('panel_victory'), ox + B.x, oy + B.y, B.w, B.h, 8);
+      text('ALL ' + list.length + ' UNLOCKS', ox + 320, oy + B.y + 18, 'ps', 8, GOLD, 'center');
+      const r = A15.run_end_rows.new_unlocks.rows[0], x = ox + 320 - 110, y = oy + B.y + U.LIST.top;
+      list.slice(top, top + B.n).forEach((it, i) => drawUnlock(r, x - r.x, y + i * U.LIST.step - r.y, it));
+      if (list.length > B.n) {
+        const th = B.n * U.LIST.step - 4, sh = Math.max(12, Math.round(th * B.n / list.length));
+        fill(x + 228, y, 4, th, LK.track);
+        fill(x + 228, y + Math.round((th - sh) * top / (list.length - B.n)), 4, sh, LK.edge);
+      }
+      const st = A15.victory.menu_states_narrow.selected;
+      g2.drawImage(p15(st.piece), ox + B.back.x, oy + B.back.y);
+      glyph('BACK', ox + 320, oy + B.back.y + 8, Object.assign({}, B.back, { align: 'center', font: 'MobyardPress', size: 8, color: st.color }));
+    }
+    // MY-95: Game Over and Victory share this frame.
+    function drawEnd(app) {
+      const U = M.UI, K = U.END, E = U.endLayout(app), V = A15.victory, ox = layout.arenaX, oy = layout.arenaY, y = oy + E.y;
+      const g = app.game(), end = app.runEnd, won = app.screen === 'victory', items = app.items(), sel = items[app.sel] ? items[app.sel].id : null;
+      const goal = U.nextGoal(app), x = ox + K.left + (end.unlocks.length || goal ? 0 : V.no_unlocks_shift_x), rx = ox + K.right;
+      nine(p15('panel_victory'), ox + E.x, y, E.w, E.h, 8);
+      text(won ? 'VICTORY' : 'GAME OVER', ox + 320, y + 16, 'ps', 16, GOLD, 'center');
+      const cause = won ? null : U.causeText(g, app.cause);
+      if (cause) text(cause, ox + 320, y + K.cause, 'ps', 8, LK.salmon, 'center');
+      const over = drawStats(app, x, y + K.top, K.col, K.pitch, 'ps');
+      if (over) text(over, x + K.col, y + K.over, 'skb', 8, GOLD, 'right');
+      drawEmeralds(A15.run_end_rows.emeralds_earned, x, y + K.emeralds, end.emeralds);
+      if (!won) U.wrap2(U.emeraldLine(g, end), K.col).forEach((s, i) => text(s, x + K.col / 2, y + K.source + i * 11, 'skb', 8, LK.body, 'center'));
+      const N = A15.run_end_rows.new_unlocks;
+      if (end.unlocks.length) {
+        glyph(N.heading.text, rx, y + K.top - 1, N.heading);
+        end.unlocks.slice(0, M.TUNING.progression.shared.unlocksShown).forEach((it, i) => drawUnlock(N.rows[i], rx - N.rows[i].x, y + K.top + K.rows - N.rows[0].y, it));
+        const more = items.find((q) => q.id === 'more');
+        if (more) {
+          const c = U.SMALL_BUTTON[sel === 'more' ? 'focused' : 'normal'], m = E.more;
+          framed(ox + m.x, oy + m.y, m.w, m.h, c.border, c.fill);
+          text(more.label, ox + m.x + m.w / 2, oy + m.y + 5, 'skb', 8, c.color, 'center');
+        }
+      } else if (goal) {
+        text('NEXT GOAL', rx + 1, y + K.top, 'ps', 8, GOLD);
+        drawNextGoal(goal, rx, y + K.top + K.rows, K.col);
+      }
+      g2.drawImage(p15('divider_victory'), ox + 56, y + K.divider);
+      for (const e of E.buttons) {
+        const st = (e.states ? V[e.states] : V.menu_states)[sel === e.id ? 'selected' : 'normal'], it = items.find((q) => q.id === e.id);
+        g2.drawImage(p15(st.piece), ox + e.x, oy + e.y);
+        glyph(it ? it.label : e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
+      }
+      const help = U.victoryHelp(app);
+      if (help) text(help, ox + 320, y + K.help, 'ps', 8, LK.body, 'center');
+      if (app.unlockList) drawUnlockList(app);
     }
 
     const A16 = art.home_base_a16;
@@ -1566,29 +1613,14 @@
         drawHome(app);
       } else if (app.screen === 'enchant') {
         drawPick(app);
-      } else if (app.screen === 'victory') {
-        drawVictory(app);
+      } else if (app.screen === 'victory' || (app.screen === 'gameover' && app.runEnd)) {
+        drawEnd(app);
       } else if (app.screen === 'gameover') {
-        const g = app.game();
-        const o = M.UI.gameOverLayout(app, layout), end = app.runEnd;
+        const o = M.UI.gameOverLayout(app, layout);
         panel(o.x, o.y, o.x + o.w - 1, o.y + o.h - 1);
-        const b = o;
-        text('GAME OVER', cx, b.y + 16, 'ps', 16, GOLD, 'center');
-        const rows = [
-          ['FINAL SCORE', g.score.points], ['WAVE REACHED', g.wave.number || g.wave.start], ['KILLS', g.kills],
-          ['HIGHEST MULTIPLIER', 'x' + g.score.best], ['BEST SCORE', app.best()],
-        ];
-        rows.forEach(([k, v], i) => {
-          const c = i === 4 ? GOLD : CREAM;
-          const y = end ? b.y + o.stats + i * 14 : b.y + 48 + i * 16;
-          text(k, b.x + o.inset, y, 'skb', 8, c);
-          text(String(v), b.x + o.inset + 220, y, 'skb', 8, c, 'right');
-        });
-        if (end) {
-          drawEmeralds(A15.run_end_rows.emeralds_earned, b.x + o.inset, b.y + o.emeralds, end.emeralds);
-          text(M.UI.emeraldLine(g, end), cx, b.y + o.source, 'skb', 8, LK.body, 'center');
-          drawUnlocks(A15.run_end_rows.new_unlocks, b.x + o.inset, b.y + o.unlocks, end.unlocks);
-        }
+        text('GAME OVER', cx, o.y + 16, 'ps', 16, GOLD, 'center');
+        const over = drawStats(app, o.x + o.inset, o.y + 48, 220, 16, 'skb');
+        if (over) text(over, o.x + o.inset + 220, o.y + 128, 'skb', 8, GOLD, 'right');
         menu(app, cx);
       }
     }
