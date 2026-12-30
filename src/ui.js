@@ -28,40 +28,12 @@
   const sectioned = (app) => inJournal(app) && !!app.trades && !!M.ART.journal_a30;
   const dressed = (app) => inLoadout(app) && !!app.trades && !!M.ART.loadout_a33;
   const inWear = (app) => dressed(app) && app.lsection === 'cosmetics';
-  // MY-64: weapon rows in Loadout follow the hotbar (unlock) order. The art authors them in the old
-  // slot order, so each row group keeps its look and moves to the row position its base weapon earns.
   const shift = (o, dy) => { if (Array.isArray(o)) return o.map((x) => shift(x, dy)); if (!o || typeof o !== 'object') return o;
     const c = {}; for (const k of Object.keys(o)) c[k] = k === 'y' && typeof o[k] === 'number' ? o[k] + dy : shift(o[k], dy); return c; };
-  const ordered = new WeakMap();
-  function loadoutRows(elements) {
-    if (ordered.has(elements)) return ordered.get(elements);
-    const W = M.Weapons, isRow = (e) => e.type === 'loadout_item' && e.group !== 'hero' && e.slot;
-    const rows = elements.filter(isRow), groups = [...new Set(rows.map((e) => e.group))];
-    const base = (g) => rows.find((e) => e.group === g && e.states === 'base_states').item;
-    const ys = groups.map((g) => rows.find((e) => e.group === g).y).sort((a, b) => a - b);
-    const sorted = groups.slice().sort((a, b) => W.hotbarPos(base(a)) - W.hotbarPos(base(b)));
-    const dy = Object.fromEntries(sorted.map((g, i) => [g, ys[i] - rows.find((e) => e.group === g).y]));
-    const moved = sorted.flatMap((g) => rows.filter((e) => e.group === g).map((e) => (dy[g] ? shift(e, dy[g]) : e)));
-    let k = 0;
-    const out = elements.map((e) => (isRow(e) ? moved[k++] : e));
-    ordered.set(elements, out);
-    return out;
-  }
   function homePanel(app) {
-    if (inWear(app)) {
-      const C = M.ART.loadout_a33, at = C.elements.findIndex((e) => e.type === 'hero_preview') + 1;
-      return C.elements.slice(0, at).concat(C.pages[(app.page || 1) - 1].elements, C.elements.slice(at));
-    }
-    if (dressed(app)) { const S = M.ART.loadout_a33.sections; return loadoutRows(M.ART.loadout_a27.elements).map((e) => (e.id === 'loadout_note' ? S.loadout_note : e)).concat(S.switcher); }
-    if (inLoadout(app)) return loadoutRows(M.ART.loadout_a27.elements);
+    if (inLoadout(app)) return loadoutPanel(app);
     if (inTrades(app)) return tradesPanel(app);
-    if (sectioned(app)) {
-      const J = M.ART.journal_a30, s = app.section || J.sections.default;
-      if (s === 'advancements') return M.ART.journal_a24.elements.concat(J.sections.switcher);
-      if (s === 'mastery') { const n = masteryPages()[(app.page || 1) - 1].length; return sectionKeys(J.mastery.elements.filter((e) => e.type !== 'mastery_row' || e.slot < n)); }
-      return sectionKeys(J.bestiary.elements);
-    }
-    if (inJournal(app)) return M.ART.journal_a24.elements;
+    if (inJournal(app)) return journalPanel(app);
     const kind = app.table && app.view === 'table' ? 'enchant' : 'beacon', list = shopPanel(kind);
     if (kind !== 'beacon' || !app.save || M.Progression.spent(app.save.beacon) > 0) return list;
     // MY-79: nothing spent and nothing affordable.
@@ -237,6 +209,122 @@
       { type: 'image', piece: 'divider_tab', x: 274, y: 302 },
       ...(f.scrolls() ? [...listBar(f), t('trades_note', 274, 324, 'LOOKS NEVER CHANGE YOUR STATS.', MUTE)]
         : [t('trades_note', 274, 312, 'LOOKS NEVER CHANGE YOUR STATS.', BODY), t('trades_badge_note', 274, 324, 'RED ! = SOMETHING YOU CAN BUY NOW', MUTE)])];
+  }
+  // MY-78, MY-80, MY-82: Journal and Loadout panels.
+  const SALMON = '#ffc4b0', LINE = '#5a5068', ROWFILL = '#1e1a28';
+  const say = (id, x, y, text, color, more) => Object.assign({ type: 'text', id, x, y, align: 'left', font: SILK, size: 8, color, background: INK, text }, more);
+  const PANEL_BG = { type: 'image', piece: 'panel_tab', x: 264, y: 72 };
+  const lift = (o) => { if (Array.isArray(o)) return o.map(lift); if (typeof o === 'string') return o.toLowerCase() === MUTE ? BODY : o; if (!o || typeof o !== 'object') return o;
+    const c = {}; for (const k of Object.keys(o)) c[k] = lift(o[k]); return c; };
+  let lifted = null;
+  const journalStates = () => lifted || (lifted = { mastery: lift(M.ART.journal_a30.mastery.row_states), mob: lift(M.ART.journal_a30.bestiary.row_states), biome: lift(M.ART.journal_a30.bestiary.biome_states) });
+  const moved = new Map();
+  const place = (key, src, y, more) => { const k = key + ':' + y; if (!moved.has(k)) moved.set(k, Object.assign(lift(shift(src, y - src.y)), more)); return moved.get(k); };
+  function listOf(app, list, groups, chip) {
+    if (list) return list;
+    const f = M.FilterList.create(groups, 4); f.select(chip || groups[0].id); f.scroll(app.scroll || 0); return f;
+  }
+  const GOAL = { icon: { dx: 10, dy: 15 }, title: { dx: 34, dy: 7 }, bar: { dx: 34, dy: 19, w: 104, h: 7 }, count: { dx: 146, dy: 19 }, reward: { dx: 34, dy: 32 }, status: { right: 324, dy: 19 } };
+  function goalView(save, id, focus) {
+    const R = journalRow(save, id), P = M.ART.journal_a24.pieces;
+    return Object.assign({}, R, { file: P[R.icon].file, title: R.requirement, count: R.progress + '/' + R.goal, status: R.earned ? 'EARNED' : (R.goal - R.progress) + ' TO GO',
+      rewardText: 'REWARD: ' + (R.emeralds ? '' : R.reward), fill: focus ? ROW_FOCUS.fill : R.earned ? '#182c1c' : ROWFILL, border: focus ? GOLD : R.earned ? '#2e6a38' : LINE, thick: focus ? 2 : 1,
+      titleColor: focus ? GOLD : CREAM, barColor: R.earned ? '#5fd36a' : '#4fb0e0', rewardColor: R.earned ? GREEN : BODY, statusColor: R.earned ? GREEN : BODY });
+  }
+  function journalPanel(app) {
+    const C = M.Cosmetics, PR = M.Progression, J = M.ART.journal_a30, s = app.save || M.Save.load(M.Save.memory());
+    const f = listOf(app, app.journalList, [{ id: 'advancements', label: 'GOALS', ids: PR.ADV.slice(), visible: 4 }, { id: 'mastery', label: 'MASTERY', ids: M.Weapons.HOTBAR.slice(), visible: 4 },
+      { id: 'bestiary', label: 'BESTIARY', ids: C.BIOMES.flatMap((b) => ['#' + b].concat(C.ROSTER[b])), visible: 6 }], app.section);
+    const n = homeCounts(s), goals = (s.advancements || []).length + '/' + PR.ADV.length;
+    const counts = { advancements: goals, mastery: n.levels_done + '/' + n.levels_total, bestiary: n.seen + '/' + n.mobs };
+    const out = [PANEL_BG, say('journal_heading', 274, 83, 'JOURNAL', GOLD, { font: PRESS }), say('journal_earned', 606, 84, 'EARNED ' + goals, CREAM, { align: 'right' })];
+    if (app.trades) out.push(...chipGrid(f.groups, { y: 96, w: 108, cols: 3, chip: f.chip, count: (g) => counts[g.id] }));
+    const nth = (i) => f.ids().slice(0, i + 1).filter((id) => !M.FilterList.isHead(id)).length;
+    f.shown().forEach((id, k) => {
+      const i = f.top + k;
+      if (f.chip === 'advancements') out.push({ type: 'goal_row', id: 'adv_' + (i + 1), item: id, x: 274, y: 118 + k * 46, w: 332, h: 44 });
+      else if (f.chip === 'mastery') out.push(place('m' + id, J.mastery.elements.find((e) => e.type === 'mastery_row'), 118 + k * 48, { id: 'mastery_' + (i + 1), item: id }));
+      else if (M.FilterList.isHead(id)) out.push(place(id, J.bestiary.elements.find((e) => e.type === 'biome_header'), 118 + k * 32, { id: 'biome_' + id.slice(1), item: id.slice(1) }));
+      else out.push(place('b' + id, J.bestiary.elements.find((e) => e.type === 'mob_row'), 118 + k * 32, { id: 'mob_' + nth(i), item: id }));
+    });
+    if (f.scrolls()) out.push(...listBar(f, { y: 314 }), say('list_hint', 606, 326, 'SCROLL OR UP/DOWN', BODY, { align: 'right' }));
+    return out;
+  }
+  const CARD_STATES = { normal: { fill: ROWFILL, border: LINE, line: BODY }, equipped: { fill: '#182c1c', border: GREEN, line: GREEN }, locked: { fill: '#121016', border: '#3a3444', line: SALMON } };
+  const HERO = { x: 274, step: 84, y: 130, w: 80, h: 62, icon: { dx: 32, dy: 5 }, name: 25, lines: 36, pitch: 9, max: 74 };
+  const PAIR = { x: [274, 452], y: 214, step: 40, w: 154, h: 36, or: 440, icon: { dx: 6, w: 20 }, text: 30, name: 9, line: 21, max: 119 };
+  const NEED = { alex: (n) => ['REACH x' + n, 'COMBO'], villager: (n) => ['COLLECT ' + n, 'CHESTS'], ironGolem: (n) => ['DEFEAT ' + n, 'BOSSES'],
+    mace: (n) => [n + ' SWORD KILLS'], windCharge: (n) => [n + ' POTION KILLS'], trident: (n) => [n + ' SKELETON-TYPES'] };
+  function cardView(save, e, focus) {
+    const L = M.ART.loadout_a27, PR = M.Progression, P = M.TUNING.progression, cur = PR.loadoutOf(save), id = e.item;
+    const S = e.slot ? L.slots.find((s) => s.slot === e.slot) : null, D = S ? S.options[id] : L.heroes[id];
+    const locked = !!D.requirement && !save.advancements.includes(D.requirement.advancement);
+    const v = e.slot ? PR.variantIn(e.slot) : null;
+    const equipped = !locked && (e.slot ? (cur.variants.includes(v) ? id === v : S.default === id) : cur.hero === id);
+    let lines;
+    if (locked) lines = NEED[id](P.adv[id].goal);
+    else if (e.slot) lines = [P.variants[id] ? P.variants[id].damage + ' DAMAGE, ' + P.variants[id].ammo + ' USES' : 'STARTER WEAPON'];
+    else if (!P.heroes[id]) lines = ['CLASSIC', 'NO CHANGES'];
+    else {
+      const h = P.heroes[id];
+      lines = [pct(h.speed) + '% ' + (h.speed > 1 ? 'FASTER' : 'SLOWER')];
+      if (h.hp) lines.push((h.hp > 0 ? '+' : '') + h.hp + ' MAX HP');
+      if (h.chestHeal) lines.push('CHESTS', 'HEAL ' + h.chestHeal + ' HP');
+    }
+    const state = locked ? 'locked' : equipped ? 'equipped' : 'normal', st = CARD_STATES[state], ic = L.pieces[locked ? D.locked_icon : D.icon];
+    return { id, state, locked, equipped, name: D.name, lines, icon: ic.file, iw: ic.frame_size.w, ih: ic.frame_size.h,
+      mark: locked ? L.pieces.lock.file : equipped ? L.pieces.check.file : null,
+      fill: focus ? ROW_FOCUS.fill : st.fill, border: focus ? GOLD : st.border, thick: focus ? 2 : 1, nameColor: focus ? GOLD : CREAM, lineColor: st.line };
+  }
+  const LOOK = { y: 164, step: 28, x: 360, w: 246, h: 24, arrow: 16, icon: { dx: 18, dy: 4 }, value: { dx: 40, dy: 9 }, right: 16, label: 80, detail: 284 };
+  const HEADS = { skin: 'SKINS', decor: 'DECOR', banner: 'BANNERS', trophy: 'TROPHIES' };
+  function lookView(app, e, focus) {
+    const C = M.Cosmetics, L = M.ART.loadout_a33, s = app.save, own = s.cosmetics || [];
+    const base = { fill: focus ? ROW_FOCUS.fill : ROWFILL, border: focus ? GOLD : LINE, thick: focus ? 2 : 1, color: focus ? GOLD : CREAM };
+    const need = (id, I) => (L.items[id].coming_later_until && !M.FEATURES[L.items[id].coming_later_until] ? I.status : I.requirement);
+    const file = (k) => L.pieces[k].file;
+    if (e.pick) {
+      const all = M.FilterList.pickIds(e.pick), c = C.ITEMS[all[0]], peek = app.peekOn ? app.peekOn(e.pick) : null;
+      const id = peek || C.worn(s)[e.pick] || null, I = id ? cosmeticItem(s, id, false) : null, locked = !!I && I.locked;
+      return Object.assign(base, { item: id, locked, label: c.kind === 'skin' ? C.SLOT_NAMES[c.weapon] : c.kind.toUpperCase(), value: I ? I.name : 'NONE', icon: I ? file(I.icon) : null,
+        side: locked ? 'LOCKED' : all.filter((x) => own.includes(x)).length + ' OWNED', sideColor: locked ? SALMON : GREEN,
+        detail: !I ? 'NOTHING EQUIPPED' : locked ? need(id, I) : 'EQUIPPED: ' + I.name, detailColor: locked ? SALMON : BODY });
+    }
+    const I = cosmeticItem(s, e.item, false);
+    return Object.assign(base, { item: e.item, locked: I.locked, value: I.name, icon: file(I.icon), side: I.locked ? 'LOCKED' : I.equipped ? 'PLACED' : 'HIDDEN',
+      sideColor: I.locked ? SALMON : I.equipped ? GREEN : BODY, detail: I.locked ? need(e.item, I) : I.equipped ? 'SHOWN IN YOUR YARD' : 'HIDDEN FROM YOUR YARD', detailColor: I.locked ? SALMON : BODY });
+  }
+  function loadoutPanel(app) {
+    const PR = M.Progression, P = M.TUNING.progression;
+    const f = listOf(app, app.loadoutList, [{ id: 'loadout', label: 'HERO & WEAPONS', ids: [], visible: 1 }, { id: 'cosmetics', label: 'LOOKS', ids: M.FilterList.lookEntries(), visible: 4 }], app.lsection);
+    const out = [PANEL_BG, say('loadout_heading', 274, 83, 'LOADOUT', GOLD, { font: PRESS }), say('loadout_note', 606, 84, 'USED FROM NEXT RUN', CREAM, { align: 'right' })];
+    if (app.trades) out.push(...chipGrid(f.groups, { y: 96, w: 164, cols: 2, chip: f.chip }));
+    if (inWear(app)) {
+      const pv = M.ART.loadout_a33.elements.find((e) => e.type === 'hero_preview');
+      out.push(place('preview', pv, 116, {}));
+      f.shown().forEach((e, k) => {
+        const y = LOOK.y + k * LOOK.step;
+        if (M.FilterList.isHead(e)) out.push({ type: 'look_head', id: 'head_' + e.slice(1), text: HEADS[e.slice(1)], x: 274, y, w: 332, h: LOOK.h });
+        else if (e.startsWith('pick:')) out.push({ type: 'look_row', id: 'pick_' + e.slice(5), pick: e.slice(5), x: LOOK.x, y, w: LOOK.w, h: LOOK.h });
+        else out.push({ type: 'look_row', id: 'look_' + e, item: e, x: 274, y, w: 332, h: LOOK.h });
+      });
+      out.push({ type: 'look_detail', id: 'look_detail', x: 274, y: LOOK.detail, empty: f.label() },
+        { type: 'scrollbar', id: 'list_bar', x: 609, y: LOOK.y, w: 3, h: 4 * LOOK.step - 4, track: '#0e0c12', border: '#4a4258', fill: '#bfb4a0', vertical: true,
+          thumb: { y: LOOK.y + Math.round((108 - 24) * f.top / f.max()), h: 24 } },
+        { type: 'image', piece: 'divider_tab', x: 274, y: 302 }, say('looks_more', 274, 312, 'WANT MORE LOOKS?', BODY),
+        { type: 'menu_item', id: 'goto_trades', label: 'GO TO TRADES', x: 470, y: 308, w: 136, h: 18, live: true, small: true });
+      return out;
+    }
+    out.push(say('hero_head', 274, 118, 'HERO', GOLD), say('hero_sub', 306, 118, '- WHO YOU PLAY AS', BODY));
+    PR.HERO_IDS.forEach((h, i) => out.push({ type: 'hero_card', id: 'hero_' + h, item: h, slot: 0, x: HERO.x + i * HERO.step, y: HERO.y, w: HERO.w, h: HERO.h }));
+    out.push(say('weapon_head', 274, 202, 'WEAPONS', GOLD), say('weapon_sub', 330, 202, '- PICK ONE FROM EACH PAIR', BODY));
+    const base = (v) => M.Weapons.ORDER[P.variants[v].slot - 1];
+    PR.VARIANT_IDS.slice().sort((a, b) => M.Weapons.hotbarPos(base(a)) - M.Weapons.hotbarPos(base(b))).forEach((v, i) => {
+      const slot = P.variants[v].slot, y = PAIR.y + i * PAIR.step;
+      [base(v), v].forEach((c, j) => out.push({ type: 'weapon_card', id: 'slot' + slot + '_' + c, item: c, slot, x: PAIR.x[j], y, w: PAIR.w, h: PAIR.h }));
+      out.push(say('or_' + i, PAIR.or, y + 15, 'OR', BODY, { align: 'center' }));
+    });
+    return out;
   }
   const laterOf = (app) => (app.laterTabs ? [].concat(app.laterTabs()) : []);
   const tabsOf = (app) => (app.tabs ? app.tabs() : ['beacon', ...(app.table ? ['enchant'] : []), ...(app.journal ? ['journal'] : [])]);
@@ -421,7 +509,7 @@
     const end = top - 3, by = end - 5 - back.h, dy = Math.floor((rows + by) / 2);
     return { ox, oy, x, y: oy + top, w: S.w, h: S.h, compact: true, back: by - back.y, divider: dy - div.y, panelH: end - panel.y };
   }
-  const HOME_TYPES = ['menu_item', 'tab', 'upgrade_row', 'chip', 'shop_row', 'beacon_row', 'view_switch', 'enchant_row', 'adv_row', 'page_button', 'loadout_item', 'section_switch', 'mastery_row', 'mob_row', 'trade_row', 'cosmetic_item'];
+  const HOME_TYPES = ['menu_item', 'tab', 'upgrade_row', 'chip', 'shop_row', 'goal_row', 'hero_card', 'weapon_card', 'look_row', 'beacon_row', 'view_switch', 'enchant_row', 'mastery_row', 'mob_row', 'trade_row'];
   function areas(app, L) {
     const art = M.ART, out = [];
     const items = app.items();
@@ -439,12 +527,9 @@
     } else if (app.screen === 'victory' || app.screen === 'home_base' || app.screen === 'reset_confirm') {
       const list = app.screen === 'victory' ? victoryLayout(app).elements : homeLayout(app);
       for (const e of list) {
-        if ((e.type === 'section_switch' && e.id !== 'section_label') || e.type === 'section_pip') {
-          out.push({ kind: 'section', index: items.findIndex((it) => it.id === 'section_label'), id: e.id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h });
-          continue;
-        }
         if (e.type === 'later_tab') { out.push({ kind: 'later', part: 'tab', index: Math.max(0, app.sel || 0), id: e.id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h }); continue; }
         if (!HOME_TYPES.includes(e.type)) continue;
+        if (e.pick) for (const dir of [-1, 1]) out.push({ kind: 'arrow', dir, index: items.findIndex((it) => it.id === e.id), id: e.id, x: L.arenaX + (dir < 0 ? e.x : e.x + e.w - LOOK.arrow), y: L.arenaY + e.y, w: LOOK.arrow, h: e.h });
         out.push({ kind: 'item', index: items.findIndex((it) => it.id === e.id), id: e.id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h });
       }
       if (app.screen === 'home_base' && !settingsOpen(app)) {
@@ -520,6 +605,6 @@
       effectColor: !F ? C.effect.idle_color : F.base === 'disabled' ? C.effect.disabled_color : C.effect.color };
   }
   const PEARL_REVEAL = { iconX: 32, iconY: 24, x: 46, y: 26 };
-  M.UI = { HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, loadoutRows, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  M.UI = { HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();

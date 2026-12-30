@@ -1087,7 +1087,7 @@
       const items = app.items(), menuOpen = app.screen === 'home_base' && !!app.settings;
       const sel = app.screen === 'home_base' && !menuOpen && items[app.sel] ? items[app.sel].id : null;
       const EN = M.TUNING.progression.enchants;
-      const v = { emeralds: s.emeralds, beacon_level: PR.level(s.beacon), beacon_spent: PR.spent(s.beacon), table_owned: s.enchants.length, table_cost: EN.tableCost, earned: (s.advancements || []).length, page: app.page || 1, pages: app.pages || 1 };
+      const v = { emeralds: s.emeralds, beacon_level: PR.level(s.beacon), beacon_spent: PR.spent(s.beacon), table_owned: s.enchants.length, table_cost: EN.tableCost, earned: (s.advancements || []).length };
       const put = (k, x, y) => g2.drawImage(p16(k), ox + x, oy + y);
       const say = (t, str, color) => glyph(str, ox + t.x, oy + t.y, color ? Object.assign({}, t, { color }) : t);
       const A39 = art.home_a39, q39 = (k, x, y) => g2.drawImage(images[A39.pieces[k].file], ox + x, oy + y);
@@ -1110,7 +1110,7 @@
         put(st.piece, e.x, e.y);
         glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
       };
-      const journal = M.UI.inJournal(app), loadout = M.UI.inLoadout(app), A27 = art.loadout_a27;
+      const A27 = art.loadout_a27;
       const trades = M.UI.inTrades(app), A30 = art.journal_a30, A31 = art.trades_a31;
       if (app.trades) Object.assign(v, M.UI.homeCounts(s));
       const q30 = (k, x, y) => g2.drawImage(images[A30.pieces[k].file], ox + x, oy + y);
@@ -1119,8 +1119,9 @@
       const at = (t, str, x, color) => glyph(str, ox + x, oy + t.y, Object.assign({}, t, { color }));
       const bar = (b, fill, p, g) => { const fw = Math.round(b.w * Math.max(0, Math.min(1, p / g))); if (fw > 0) g2.drawImage(images[A30.pieces[fill].file], 0, 0, fw, b.h, ox + b.x, oy + b.y, fw, b.h); };
       const shown = (c, key) => !c.show_in || c.show_in.includes(key);
-      const dressed = M.UI.dressed(app), SW = dressed ? A33 : A30, q33 = (k, x, y) => g2.drawImage(images[A33.pieces[k].file], ox + x, oy + y);
-      const qs = dressed ? q33 : q30, sec = dressed ? app.lsection || SW.sections.default : app.section || SW.sections.default;
+      const q33 = (k, x, y) => g2.drawImage(images[A33.pieces[k].file], ox + x, oy + y);
+      const ink = (str, x, y, color, align) => text(str, ox + x, oy + y, 'skb', 8, color, align);
+      let lookDetail = null;
       const frameEls = M.UI.homeFrame(app), current = M.UI.activeTab(app);
       const hovered = app.screen === 'home_base' && !menuOpen ? M.UI.hoverTab(app) : null;
       const drawStations = () => {
@@ -1165,24 +1166,6 @@
       const badges = app.badges ? app.badges() : [];
       for (const e of frameEls.concat(M.UI.homePanel(app))) {
         if (trades && ((e.id === A31.reveal.id && !app.tradesReveal) || (e.id === A31.reveal.hint && app.tradesReveal))) continue;
-        if (e.type === 'section_switch') {
-          const st = SW.sections.switch_states[e.part][sel === 'section_label' ? 'focused' : 'normal'];
-          qs(st.piece, e.x, e.y);
-          if (e.label) say(e.label, SW.sections.labels[sec], st.color);
-          continue;
-        }
-        if (e.type === 'section_pip') { qs(e.section === sec ? e.on : e.off, e.x, e.y); continue; }
-        if (e.type === 'cosmetic_item') {
-          const I = M.UI.cosmeticItem(s, e.item, sel === e.id), st = A33[e.states][I.state];
-          q33(st.piece, e.x, e.y); q33(I.icon, e.icon.x, e.icon.y);
-          say(e.name, I.name, st.name_color);
-          if (I.status) say(e.status, I.status, st.status_color);
-          if (shown(e.detail, I.state)) say(e.detail, I.detail, st.detail_color);
-          if (shown(e.requirement, I.state)) say(e.requirement, I.requirement, st.requirement_color);
-          const mk = I.locked ? e.marker.locked : I.equipped ? e.marker.equipped : null;
-          if (mk) q33(mk, e.marker.x, e.marker.y);
-          continue;
-        }
         if (e.type === 'hero_preview') {
           const hero = PR.loadoutOf(s).hero, W2 = M.Cosmetics.worn(s), F = A32.heroes[hero].hero_idle.frames.base;
           q33(e.piece, e.x, e.y);
@@ -1197,7 +1180,7 @@
           continue;
         }
         if (e.type === 'mastery_row') {
-          const S = A30.mastery, R = M.UI.masteryRow(s, M.UI.masteryPages()[v.page - 1][e.slot], sel === e.id), st = S.row_states[R.state];
+          const R = M.UI.masteryRow(s, e.item, sel === e.id), st = M.UI.journalStates().mastery[R.state];
           q30(st.piece, e.x, e.y);
           const ic = A30.pieces[R.icon].frame_size, bx = e.icon.box;
           q30(R.icon, e.icon.x + Math.floor((bx.w - ic.w) / 2), e.icon.y + Math.floor((bx.h - ic.h) / 2));
@@ -1222,7 +1205,7 @@
           continue;
         }
         if (e.type === 'biome_header') {
-          const B = A30.bestiary, R = M.UI.biomeHeader(s, B.pages[v.page - 1]), st = B.biome_states[R.state];
+          const R = M.UI.biomeHeader(s, e.item), st = M.UI.journalStates().biome[R.state];
           q30(st.piece, e.x, e.y); q30(R.icon, e.icon.x, e.icon.y);
           say(e.name, R.name, st.name_color);
           say(e.completion, fillIn(e.completion.text, R), st.count_color);
@@ -1232,7 +1215,7 @@
           continue;
         }
         if (e.type === 'mob_row') {
-          const B = A30.bestiary, R = M.UI.mobRow(s, B.biomes[B.pages[v.page - 1]].mobs[e.slot], sel === e.id), st = B.row_states[R.state];
+          const R = M.UI.mobRow(s, e.item, sel === e.id), st = M.UI.journalStates().mob[R.state];
           q30(st.piece, e.x, e.y); q30(R.icon, e.icon.x, e.icon.y);
           say(e.name, R.name, st.name_color);
           say(e.kind, R.kind, st.count_color);
@@ -1250,7 +1233,68 @@
           if (e.badge) q39('badge', e.x + e.w - 6, e.y - 3);
           continue;
         }
-        if (e.type === 'scrollbar') { rect(e.x, e.y, e.w, e.h, e.track, e.border); rect(e.thumb.x, e.y + 1, e.thumb.w, e.h - 2, e.fill); continue; }
+        if (e.type === 'scrollbar') {
+          if (e.vertical) { rect(e.x, e.y, e.w, e.h, e.border); rect(e.x, e.thumb.y, e.w, e.thumb.h, e.fill); continue; }
+          rect(e.x, e.y, e.w, e.h, e.track, e.border); rect(e.thumb.x, e.y + 1, e.thumb.w, e.h - 2, e.fill); continue;
+        }
+        if (e.type === 'goal_row') {
+          const U = M.UI.GOAL, R = M.UI.goalView(s, e.item, sel === e.id), B = U.bar, q = (k, x, y) => g2.drawImage(p24(k), ox + x, oy + y);
+          rect(e.x, e.y, e.w, e.h, R.fill, R.border, R.thick);
+          g2.drawImage(images[R.file], ox + e.x + U.icon.dx, oy + e.y + U.icon.dy);
+          ink(R.title, e.x + U.title.dx, e.y + U.title.dy, R.titleColor);
+          rect(e.x + B.dx, e.y + B.dy, B.w, B.h, '#0e0c12', '#4a4258');
+          const fw = Math.round((B.w - 2) * R.progress / R.goal);
+          if (fw > 0) rect(e.x + B.dx + 1, e.y + B.dy + 1, fw, B.h - 2, R.barColor);
+          ink(R.count, e.x + U.count.dx, e.y + U.count.dy, '#ece2cc');
+          ink(R.status, e.x + U.status.right, e.y + U.status.dy, R.statusColor, 'right');
+          if (R.earned) q('check', e.x + U.status.right - M.UI.silkWidth(R.status) - 11, e.y + U.status.dy);
+          const rb = ink(R.rewardText, e.x + U.reward.dx, e.y + U.reward.dy, R.rewardColor);
+          if (R.emeralds) {
+            const ex = e.x + U.reward.dx + rb.w + 5;
+            q('emerald_inline', ex, e.y + U.reward.dy - 1);
+            ink(R.reward, ex + 10, e.y + U.reward.dy, R.rewardColor);
+          }
+          if (R.later) { q('coming_later', e.x + 227, e.y + 30); ink('COMING LATER', e.x + 242, e.y + U.reward.dy, '#deceff'); }
+          continue;
+        }
+        if (e.type === 'hero_card' || e.type === 'weapon_card') {
+          const I = M.UI.cardView(s, e, sel === e.id), img = (f, x, y) => g2.drawImage(images[f], ox + x, oy + y);
+          rect(e.x, e.y, e.w, e.h, I.fill, I.border, I.thick);
+          if (e.type === 'hero_card') {
+            const U = M.UI.HERO, cx = e.x + e.w / 2;
+            img(I.icon, e.x + U.icon.dx, e.y + U.icon.dy);
+            if (I.mark) img(I.mark, e.x + (I.locked ? 68 : 69), e.y + (I.locked ? 5 : 6));
+            ink(I.name, cx, e.y + U.name, I.nameColor, 'center');
+            I.lines.forEach((l, i) => ink(l, cx, e.y + U.lines + i * U.pitch, I.lineColor, 'center'));
+          } else {
+            const U = M.UI.PAIR;
+            img(I.icon, e.x + U.icon.dx + ((U.icon.w - I.iw) >> 1), e.y + ((e.h - I.ih) >> 1));
+            if (I.mark) img(I.mark, e.x + e.w - 12, e.y + 5);
+            ink(I.name, e.x + U.text, e.y + U.name, I.nameColor);
+            ink(I.lines[0], e.x + U.text, e.y + U.line, I.lineColor);
+          }
+          continue;
+        }
+        if (e.type === 'look_head') {
+          const b = ink(e.text, e.x, e.y + 11, GOLD);
+          rect(e.x + b.w + 6, e.y + 14, e.w - b.w - 6, 1, '#5a5068');
+          continue;
+        }
+        if (e.type === 'look_row') {
+          const U = M.UI.LOOK, I = M.UI.lookView(app, e, sel === e.id), ty = e.y + U.value.dy;
+          rect(e.x, e.y, e.w, e.h, I.fill, I.border, I.thick);
+          if (e.pick) {
+            ink(I.label, 274, ty, sel === e.id ? GOLD : CREAM);
+            for (let i = 0; i < 4; i++) { rect(e.x + 9 - i, e.y + 9 + i, 1, 7 - 2 * i, I.color); rect(e.x + e.w - 10 + i, e.y + 9 + i, 1, 7 - 2 * i, I.color); }
+          }
+          const ix = e.x + (e.pick ? U.icon.dx : 8), vx = e.x + (e.pick ? U.value.dx : 32);
+          if (I.icon) g2.drawImage(images[I.icon], ox + ix, oy + e.y + U.icon.dy);
+          ink(I.value, vx, ty, I.color);
+          ink(I.side, e.x + e.w - (e.pick ? U.right : 8), ty, I.sideColor, 'right');
+          if (sel === e.id) lookDetail = I;
+          continue;
+        }
+        if (e.type === 'look_detail') { ink(lookDetail ? lookDetail.detail : e.empty, e.x, e.y, lookDetail ? lookDetail.detailColor : '#ece2cc'); continue; }
         if (e.type === 'shop_row') {
           const U = M.UI.TRADE, I = M.UI.tradeView(s, e.item, sel === e.id, app.buyPress, e.id);
           rect(e.x, e.y, e.w, e.h, I.fill, I.border, I.thick);
@@ -1279,57 +1323,9 @@
           if (R.base === 'owned') q31(mk.owned, e.status.x - width(e.status, st.status) - mk.gap - A31.pieces[mk.owned].frame_size.w, mk.owned_y);
           continue;
         }
-        if (journal && ((e.id === A24.reveal.id && !app.journalReveal) || (e.id === A24.reveal.hint && app.journalReveal))) continue;
-        if (loadout && ((e.id === A27.reveal.id && !app.loadoutReveal) || (e.id === A27.reveal.hint && app.loadoutReveal))) continue;
         if (e.type === 'image') put(e.piece, e.x, e.y);
         else if (e.type === 'text') say(e, fillIn(e.text, v));
-        else if (e.type === 'loadout_item') {
-          const I = M.UI.loadoutItem(s, e, sel === e.id), st = A27[e.states][I.state];
-          const q = (k, x, y) => g2.drawImage(images[A27.pieces[k].file], ox + x, oy + y);
-          const line = (t, str, color) => { if (t && str && (!t.show_in || t.show_in.includes(I.state))) say(t, str, color); };
-          q(st.piece, e.x, e.y);
-          q(I.icon, e.icon.x, e.icon.y);
-          line(e.name, I.name, st.name_color);
-          if (e.traits) e.traits.forEach((t, i) => line(t, I.traits[i], st.detail_color));
-          line(e.detail, I.detail, st.detail_color);
-          line(e.status, st.status, st.status_color);
-          if (Array.isArray(e.requirement)) e.requirement.forEach((t, i) => line(t, I.requirement[i], st.requirement_color));
-          else line(e.requirement, I.requirement[0], st.requirement_color);
-          const mk = e.marker && (I.locked ? e.marker.locked : I.equipped ? e.marker.equipped : null);
-          if (mk) q(mk, e.marker.x, e.marker.y);
-        }
-        else if (e.type === 'adv_row') {
-          const id = A24.pages[v.page - 1][e.slot], R = M.UI.journalRow(s, id), focus = sel === e.id;
-          const key = R.earned ? (focus ? 'selected_earned' : 'earned') : (focus ? 'selected' : 'in_progress'), st = A24.row_states[key];
-          const q = (k, x, y) => g2.drawImage(p24(k), ox + x, oy + y);
-          q(st.piece, e.x, e.y);
-          q(R.icon, e.icon.x, e.icon.y);
-          say(e.requirement, R.requirement, st.requirement_color);
-          const fw = Math.round(e.bar.w * R.progress / R.goal);
-          if (fw > 0) g2.drawImage(p24(st.bar_fill), 0, 0, fw, e.bar.h, ox + e.bar.x, oy + e.bar.y, fw, e.bar.h);
-          say(e.count, fillIn(e.count.text, { progress: R.progress, goal: R.goal }), st.count_color);
-          say(e.status, st.status, st.status_color);
-          if (e.check.show_in.includes(key)) q(e.check.piece, e.check.x, e.check.y);
-          say(e.reward_tag, e.reward_tag.text, st.tag_color);
-          if (R.emeralds) {
-            q(e.emerald.piece, e.emerald.x, e.emerald.y);
-            glyph(R.reward, ox + e.emerald.value_x, oy + e.reward.y, Object.assign({}, e.reward, { color: st.emerald_color }));
-          } else say(e.reward, R.reward, st.reward_color);
-          if (R.later) { q(e.coming_later.piece, e.coming_later.x, e.coming_later.y); say(e.coming_later.label, e.coming_later.label.text); }
-        } else if (e.type === 'page_button') {
-          const off = e.step < 0 ? v.page <= 1 : v.page >= v.pages, focus = sel === e.id;
-          const st = A24.page_states[e.control][off ? 'disabled' : focus ? 'selected' : 'normal'];
-          g2.drawImage(p24(st.piece), ox + e.x, oy + e.y);
-          if (off && focus) {
-            g2.fillStyle = GOLD;
-            g2.fillRect(ox + e.x - 2, oy + e.y - 2, e.w + 4, 2); g2.fillRect(ox + e.x - 2, oy + e.y + e.h, e.w + 4, 2);
-            g2.fillRect(ox + e.x - 2, oy + e.y, 2, e.h); g2.fillRect(ox + e.x + e.w, oy + e.y, 2, e.h);
-          }
-          glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
-        } else if (e.type === 'page_indicator') {
-          say(e.label, fillIn(e.label.text, v));
-          for (let i = 0; i < e.pips.count; i++) g2.drawImage(p24(i === v.page - 1 ? e.pips.on : e.pips.off), ox + e.pips.x + i * e.pips.step, oy + e.pips.y);
-        } else if (e.type === 'balance') {
+        else if (e.type === 'balance') {
           put(e.piece, e.x, e.y); put(e.icon.piece, e.icon.x, e.icon.y);
           say(e.label, e.label.text); say(e.value, fillIn(e.value.text, v));
         } else if (e.type === 'beacon_glow') {

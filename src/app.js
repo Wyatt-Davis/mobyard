@@ -10,24 +10,49 @@
   // MY-69: the footer hint for each Home Base tab and view.
   const HINTS = Object.freeze({ beacon: 'BEACON POWERS HELP IN EVERY RUN', table: 'TABLE ENCHANTS JOIN YOUR PICKS FOR GOOD', loadout: 'CHOOSE WHO AND WHAT YOU BRING',
     trades: 'FILTERS: CLICK, UP/DOWN + ENTER, OR Z/C', journal: 'FINISH GOALS IN RUNS TO EARN REWARDS', play: 'READY? PICK AN ARENA NEXT',
-    later: 'OPENS WITH A NEW HERO, WEAPON OR LOOK' });
+    later: 'OPENS WITH A NEW HERO, WEAPON OR LOOK', filters: 'FILTERS: CLICK, UP/DOWN + ENTER, OR Z/C',
+    looks: 'LEFT / RIGHT OR CLICK ARROWS TO CHANGE', place: 'ENTER OR CLICK TO PLACE OR REMOVE' });
+  // First-visit lines of the Journal and Loadout views, shown in the footer hint's place.
+  const REVEALS = Object.freeze({ advancements: 'FINISH GOALS IN YOUR RUNS TO EARN REWARDS', mastery: 'WEAPON KILLS UNLOCK SKINS AND EMERALDS', bestiary: 'DEFEAT MOBS TO FILL THE BESTIARY',
+    loadout: 'CHOOSE A HERO AND WEAPONS FOR YOUR NEXT RUN', cosmetics: 'CHOOSE COSMETICS FOR YOUR HERO AND YARD' });
 
   // MY-77: shared filter chips and scrolling list for Home Base panels.
   // groups: [{ id, label, ids }].
+  // A group may set its own visible count. Entries starting with '#' are headings and take no focus.
+  const isHead = (id) => typeof id === 'string' && id[0] === '#';
   function createFilterList(groups, visible = 5) {
-    const f = { groups, visible, chip: groups[0].id, top: 0 };
-    f.ids = () => groups.find((g) => g.id === f.chip).ids;
-    f.max = () => Math.max(0, f.ids().length - visible);
+    const f = { groups, chip: groups[0].id, top: 0 };
+    const cur = () => groups.find((g) => g.id === f.chip);
+    Object.defineProperty(f, 'visible', { enumerable: true, get: () => cur().visible || visible });
+    f.ids = () => cur().ids;
+    f.max = () => Math.max(0, f.ids().length - f.visible);
     f.scrolls = () => f.max() > 0;
-    f.shown = () => f.ids().slice(f.top, f.top + visible);
+    f.shown = () => f.ids().slice(f.top, f.top + f.visible);
     f.select = (id) => { if (id === f.chip || !groups.some((g) => g.id === id)) return false; f.chip = id; f.top = 0; return true; };
     f.step = (n) => f.select(groups[(groups.findIndex((g) => g.id === f.chip) + n + groups.length) % groups.length].id);
     f.reset = () => { f.chip = groups[0].id; f.top = 0; };
     f.scroll = (n) => { const t = Math.max(0, Math.min(f.max(), f.top + n)); if (t === f.top) return false; f.top = t; return true; };
-    f.reveal = (i) => (i < f.top ? f.scroll(i - f.top) : i >= f.top + visible ? f.scroll(i - visible + 1 - f.top) : false);
-    f.label = () => (f.scrolls() ? 'SHOWING ' + (f.top + 1) + '-' + Math.min(f.ids().length, f.top + visible) + ' OF ' + f.ids().length : null);
+    // Moving up onto the first row under a heading brings the heading along.
+    f.reveal = (i) => { const up = i > 0 && isHead(f.ids()[i - 1]) ? i - 1 : i; return up < f.top ? f.scroll(up - f.top) : i >= f.top + f.visible ? f.scroll(i - f.visible + 1 - f.top) : false; };
+    f.label = () => {
+      if (!f.scrolls()) return null;
+      const n = (list) => list.filter((id) => !isHead(id)).length, a = n(f.ids().slice(0, f.top));
+      return 'SHOWING ' + (a + 1) + '-' + (a + n(f.shown())) + ' OF ' + n(f.ids());
+    };
     return f;
   }
+  // MY-82: LOOKS list. Pickers are 'pick:<slot>', headings '#<kind>', toggles the cosmetic id.
+  function lookEntries() {
+    const C = M.Cosmetics, of = (k) => C.IDS.filter((id) => C.ITEMS[id].kind === k);
+    return ['armor', 'cape', 'pet', 'poof'].map((k) => 'pick:' + k).concat(['#skin'], M.Weapons.HOTBAR.map((w) => 'pick:' + C.slotOf('skin_' + w + '_1')),
+      ...['decor', 'banner', 'trophy'].map((k) => ['#' + k].concat(of(k))));
+  }
+  const pickIds = (slot) => M.Cosmetics.IDS.filter((id) => M.Cosmetics.slotOf(id) === slot);
+  function pickOptions(save, slot) {
+    const own = save.cosmetics || [], all = pickIds(slot);
+    return [null].concat(all.filter((id) => own.includes(id)), all.filter((id) => !own.includes(id)));
+  }
+  const entryKind = (e) => (e.startsWith('pick:') ? M.Cosmetics.ITEMS[pickIds(e.slice(5))[0]].kind : M.Cosmetics.ITEMS[e].kind);
   // One wheel event of a mouse notch moves one row; small trackpad deltas add up.
   function createListWheel() {
     let acc = 0;
@@ -82,7 +107,6 @@
     app.section = 'advancements';
     app.lsection = 'loadout';
     app.tradesReveal = false;
-    app.page = 1;
     app.journalReveal = false;
     app.pearlReveal = null;
     app.hazardReveal = null;
@@ -100,18 +124,24 @@
     app.tabs = () => (on ? (app.journal ? ['beacon', ...(app.table ? ['enchant'] : []), ...(PR.hasLoadout(app.save) || (app.trades && (app.save.cosmetics || []).length) ? ['loadout'] : []), ...(app.trades ? ['trades'] : []), 'journal'] : app.table ? ['beacon', 'enchant'] : ['beacon']) : []);
     // MY-71: the Enchant tab is still app.tab 'beacon' with app.view 'table' inside.
     app.activeTab = () => (app.tab === 'beacon' && app.table && app.view === 'table' ? 'enchant' : app.tab);
-    const LOADOUT = PR.HERO_IDS.map((h) => ({ id: 'hero_' + h, label: h.toUpperCase(), choice: h, slot: 0, row: h }))
+    const LOADOUT = PR.HERO_IDS.map((h) => ({ id: 'hero_' + h, label: h.toUpperCase(), choice: h, slot: 0, row: 'heroes' }))
       .concat(...PR.VARIANT_IDS.slice().sort((a, b) => M.Weapons.hotbarPos(M.Weapons.ORDER[M.TUNING.progression.variants[a].slot - 1]) - M.Weapons.hotbarPos(M.Weapons.ORDER[M.TUNING.progression.variants[b].slot - 1])).map((v) => {
         const slot = M.TUNING.progression.variants[v].slot, b = M.Weapons.ORDER[slot - 1];
         return [b, v].map((c) => ({ id: 'slot' + slot + '_' + c, label: c.toUpperCase(), choice: c, slot, row: 'slot' + slot }));
       }));
-    const PER_PAGE = 4, PAGES = Math.ceil(PR.ADV.length / PER_PAGE);
-    const CO = M.Cosmetics, SECTIONS = ['advancements', 'mastery', 'bestiary'];
+    const CO = M.Cosmetics;
     const inTrades = () => app.trades && app.tab === 'trades';
     const inWear = () => app.trades && app.tab === 'loadout' && app.lsection === 'cosmetics';
-    const LSECTIONS = ['loadout', 'cosmetics'];
     app.tradeList = createFilterList(CO.KINDS.map((k) => ({ id: k, label: TRADE_CHIPS[k], ids: CO.PAGES.flat().filter((id) => CO.ITEMS[id].kind === k) })));
-    app.filterList = () => (inTrades() ? app.tradeList : null);
+    app.journalList = createFilterList([{ id: 'advancements', label: 'GOALS', ids: PR.ADV.slice(), visible: 4 },
+      { id: 'mastery', label: 'MASTERY', ids: M.Weapons.HOTBAR.slice(), visible: 4 },
+      { id: 'bestiary', label: 'BESTIARY', ids: CO.BIOMES.flatMap((b) => ['#' + b].concat(CO.ROSTER[b])), visible: 6 }], 4);
+    app.loadoutList = createFilterList([{ id: 'loadout', label: 'HERO & WEAPONS', ids: [], visible: 1 }, { id: 'cosmetics', label: 'LOOKS', ids: lookEntries(), visible: 4 }], 4);
+    app.filterList = () => (inTrades() ? app.tradeList : app.journal && app.tab === 'journal' ? app.journalList : app.trades && app.tab === 'loadout' ? app.loadoutList : null);
+    const hasChips = () => !!app.filterList() && (app.trades || inTrades());
+    // A locked look being previewed: { slot, id }.
+    app.peek = null; let lookKind = 'armor', dwell = null;
+    app.peekOn = (slot) => { const it = app.peek && app.peek.slot === slot && app.screen === 'home_base' && !app.settings ? app.items()[app.sel] : null; return it && it.pick === slot ? app.peek.id : null; };
     // MY-76: badges live in memory only. armed tabs may show an affordable badge; fresh tabs hold something new.
     const SHOPS = ['beacon', 'enchant', 'trades'];
     let armed = new Set(SHOPS), fresh = new Set();
@@ -123,55 +153,7 @@
     };
     const clearBadge = (t) => { armed.delete(t); fresh.delete(t); };
     app.badges = () => app.tabs().filter((t) => t !== app.activeTab() && (fresh.has(t) || (armed.has(t) && canBuy(t))));
-    Object.defineProperty(app, 'pages', { enumerable: true, get: () => (inWear() ? CO.EQUIP_PAGES.length : inTrades() ? 1 : app.tab === 'journal' && app.section === 'mastery' ? Math.ceil(PR.SLOTS.length / PER_PAGE) : app.tab === 'journal' && app.section === 'bestiary' ? CO.BIOMES.length : PAGES) });
-    app.pageIds = () => {
-      if (inWear()) return CO.EQUIP_PAGES[app.page - 1].slice();
-      if (inTrades()) return app.tradeList.ids().slice();
-      if (app.section === 'mastery') return M.Weapons.HOTBAR.slice((app.page - 1) * PER_PAGE, app.page * PER_PAGE);
-      if (app.section === 'bestiary') return CO.ROSTER[CO.BIOMES[app.page - 1]].slice();
-      return PR.ADV.slice((app.page - 1) * PER_PAGE, app.page * PER_PAGE);
-    };
-    // Keeps the same focus slot when a page or section has fewer rows.
-    function keepFocus(id) {
-      const list = app.items(), i = list.findIndex((x) => x.id === id);
-      if (i >= 0) { app.sel = i; return; }
-      const rows = list.map((x, j) => (x.row4 ? j : -1)).filter((j) => j >= 0);
-      app.sel = rows.length ? rows[rows.length - 1] : Math.min(app.sel, list.length - 1);
-    }
-    function turnPage(n) {
-      const next = Math.max(1, Math.min(app.pages, app.page + n));
-      if (next === app.page) return false;
-      const cur = app.items()[app.sel], id = cur && cur.id;
-      app.page = next; app.sound('menuMove');
-      if (id) keepFocus(id);
-      return true;
-    }
-    function openSection(s) {
-      if (app.trades && app.tab === 'loadout') {
-        if (!LSECTIONS.includes(s) || s === app.lsection) return false;
-        const cur = app.items()[app.sel], id = cur && cur.id;
-        app.lsection = s; app.page = 1;
-        app.loadoutReveal = reveal(s);
-        app.sound('menuMove');
-        const i = app.items().findIndex((x) => x.id === id);
-        app.sel = i >= 0 ? i : firstRow();
-        return true;
-      }
-      if (!app.trades || !SECTIONS.includes(s) || s === app.section) return false;
-      const cur = app.items()[app.sel], id = cur && cur.id;
-      app.section = s; app.page = 1;
-      app.journalReveal = s !== 'advancements' && reveal(s);
-      app.sound('menuMove');
-      const list = app.items(), i = list.findIndex((x) => x.id === id);
-      if (i >= 0) app.sel = i;
-      else {
-        const slot = cur && cur.row4 ? cur.row4 : 1, rows = list.filter((x) => x.row4);
-        app.sel = list.indexOf(rows[Math.min(slot, rows.length) - 1]);
-      }
-      return true;
-    }
-    const stepSection = (n) => (app.tab === 'loadout' ? openSection(LSECTIONS[(LSECTIONS.indexOf(app.lsection) + n + LSECTIONS.length) % LSECTIONS.length])
-      : openSection(SECTIONS[(SECTIONS.indexOf(app.section) + n + SECTIONS.length) % SECTIONS.length]));
+    app.pageIds = () => { const f = app.filterList() || app.journalList; return f.ids().filter((id) => !isHead(id)); };
     app.victoryTicks = 0;
     app.finished = false;
     app.runEnd = null;
@@ -193,7 +175,7 @@
     app.medalFor = (a, d) => app.save.medals[a + ':' + d] || 0;
     app.resetProgress = (confirmed) => {
       if (!M.Save.reset(app.save, confirmed)) return false;
-      armed = new Set(); fresh = new Set(); app.welcome = null; app.tradeList.reset();
+      armed = new Set(); fresh = new Set(); app.welcome = null; app.tradeList.reset(); app.journalList.reset(); app.section = 'advancements'; app.loadoutList.reset(); app.lsection = 'loadout';
       persist();
       return true;
     };
@@ -241,16 +223,16 @@
           { id: 'controls', label: 'CONTROLS' },
           { id: 'reset_progress', label: 'RESET PROGRESS...', danger: true },
         ];
+        const chips = () => (hasChips() ? app.filterList().groups.map((g) => ({ id: 'chip_' + g.id, label: g.label, chip: g.id })) : []);
         if (inWear()) return [
-          ...app.tabs().map((t) => ({ id: t, label: t.toUpperCase(), tab: true })),
-          { id: 'section_label', label: 'COSMETICS', section: true },
-          ...app.pageIds().map((c, i) => ({ id: 'cosmetic_' + (i + 1), label: CO.ITEMS[c].name, cosmetic: c, journal: true, row4: i + 1 })),
-          { id: 'cosmetics_prev', label: 'PREV', journal: true }, { id: 'cosmetics_next', label: 'NEXT', journal: true },
+          ...app.tabs().map((t) => ({ id: t, label: t.toUpperCase(), tab: true })), ...chips(),
+          ...app.loadoutList.ids().map((e, at) => (isHead(e) ? null : e.startsWith('pick:') ? { id: 'pick_' + e.slice(5), label: e.slice(5).toUpperCase(), pick: e.slice(5), entry: e, at }
+            : { id: 'look_' + e, label: CO.ITEMS[e].name, cosmetic: e, entry: e, at })).filter(Boolean),
+          { id: 'goto_trades', label: 'GO TO TRADES' },
           ...footer(),
         ];
         if (app.journal && app.tab === 'loadout') return [
-          ...app.tabs().map((t) => ({ id: t, label: t.toUpperCase(), tab: true })),
-          ...(app.trades ? [{ id: 'section_label', label: 'HEROES', section: true }] : []),
+          ...app.tabs().map((t) => ({ id: t, label: t.toUpperCase(), tab: true })), ...chips(),
           ...LOADOUT.map((c) => Object.assign({}, c)),
           ...footer(),
         ];
@@ -260,15 +242,16 @@
           ...app.tradeList.ids().map((c, i) => ({ id: 'trade_' + (i + 1), label: CO.ITEMS[c].name, trade: c, at: i })),
           ...footer(),
         ];
-        if (app.journal && app.tab === 'journal') return [
-          ...app.tabs().map((t) => ({ id: t, label: t.toUpperCase(), tab: true })),
-          ...(app.trades ? [{ id: 'section_label', label: app.section.toUpperCase(), section: true }] : []),
-          ...app.pageIds().map((a, i) => (app.section === 'mastery' ? { id: 'mastery_' + (i + 1), label: a.toUpperCase(), mastery: a, journal: true, row4: i + 1 }
-            : app.section === 'bestiary' ? { id: 'mob_' + (i + 1), label: a.toUpperCase(), mob: a, journal: true, row4: i + 1 }
-            : { id: 'adv_' + (i + 1), label: PR.LABELS[a], adv: a, journal: true, row4: i + 1 })),
-          { id: 'journal_prev', label: 'PREV', journal: true }, { id: 'journal_next', label: 'NEXT', journal: true },
-          ...footer(),
-        ];
+        if (app.journal && app.tab === 'journal') {
+          let n = 0;
+          return [
+            ...app.tabs().map((t) => ({ id: t, label: t.toUpperCase(), tab: true })), ...chips(),
+            ...app.journalList.ids().map((a, at) => (isHead(a) ? null : (n++, app.section === 'mastery' ? { id: 'mastery_' + n, label: a.toUpperCase(), mastery: a, journal: true, at }
+              : app.section === 'bestiary' ? { id: 'mob_' + n, label: a.toUpperCase(), mob: a, journal: true, at }
+              : { id: 'adv_' + n, label: PR.LABELS[a], adv: a, journal: true, at }))).filter(Boolean),
+            ...footer(),
+          ];
+        }
         return [
           ...app.tabs().map((t) => ({ id: t, label: t.toUpperCase(), tab: true })),
           ...(app.table && app.view === 'table'
@@ -287,12 +270,14 @@
       if (app.laterHint && it) return HINTS.later;
       if (app.playPress || (it && it.id === 'play')) return HINTS.play;
       const key = app.tab === 'beacon' && app.table && app.view === 'table' ? 'table' : app.tab;
+      if (key === 'journal') return app.journalReveal ? REVEALS[app.section] : app.trades ? HINTS.filters : HINTS.journal;
+      if (key === 'loadout') return app.loadoutReveal ? REVEALS[app.lsection] || REVEALS.loadout : inWear() ? (it && it.cosmetic ? HINTS.place : HINTS.looks) : app.trades ? HINTS.filters : HINTS.loadout;
       return (key === 'beacon' && app.reveal) || HINTS[key] || HINTS.beacon;
     };
     let screenId = 0;
     const go = (screen, sel = 0) => {
       app.screen = screen; app.sel = sel; app.hover = null; screenId++;
-      app.playPress = 0; app.buyPress = null; app.flash = null; app.float = null; app.laterHint = false;
+      app.playPress = 0; app.buyPress = null; app.flash = null; app.float = null; app.laterHint = false; app.peek = null;
       if (screen !== 'arenas') app.arenaFrom = null;
       if (screen !== 'home_base' && screen !== 'controls' && screen !== 'reset_confirm') app.settings = false;
       if (screen !== 'title') app.demo = null;
@@ -311,12 +296,12 @@
       if (t.kind === 'station' && (app.screen !== 'home_base' || app.settings || !app.tabs().includes(t.id))) { app.hover = null; return; }
       if (t.kind === 'later' || t.kind === 'welcome') { app.hover = null; return; }
       if (guarded()) return;
-      const key = t.kind + ':' + t.id;
+      const key = (t.kind === 'arrow' ? 'item' : t.kind) + ':' + t.id;
       if (app.hover === key) return;
       app.hover = key;
       if (t.kind === 'station') return; // MY-74: hovering a station leaves keyboard focus alone
       if (t.kind === 'curse') { if (app.curse !== t.id && app.sel === t.index) app.sound('menuMove'); app.curse = t.id; }
-      if (app.sel !== t.index) { app.sel = t.index; app.sound('menuMove'); }
+      if (app.sel !== t.index) { app.sel = t.index; app.sound('menuMove'); moved(true); }
     };
     app.click = (t) => {
       app.laterHint = false;
@@ -341,11 +326,8 @@
         app.sel = indexOf(t.id); activate(t.id, null);
         return true;
       }
-      app.sel = t.index;
-      if (t.kind === 'section') {
-        if (t.id === 'section_prev') stepSection(-1); else if (t.id === 'section_next') stepSection(1); else openSection(t.id.slice(8));
-        app.sel = indexOf('section_label');
-      }
+      app.sel = t.index; moved();
+      if (t.kind === 'arrow') { const it = app.items()[t.index]; if (!it || !it.pick) return false; browse(it.pick, t.dir); }
       else if (t.kind === 'arena') { app.choice.arena = t.id; app.sound('menuMove'); hazardLine(); }
       else if (t.kind === 'difficulty') { app.choice.difficulty = okDiff(t.id); app.sound('menuMove'); }
       else if (t.kind === 'curse') { app.curse = t.id; toggleCurse(); }
@@ -414,13 +396,37 @@
       persist();
       return true;
     }
-    const firstRow = () => app.tabs().length + (inTrades() ? app.tradeList.groups.length : app.trades && (app.tab === 'journal' || app.tab === 'loadout') ? 1 : 0);
+    const firstRow = () => app.tabs().length + (hasChips() ? app.filterList().groups.length : 0);
+    // Focus moved: a locked preview snaps back, and GO TO TRADES remembers the row's category.
+    // A row the pointer only crosses on its way to the button does not count.
+    function moved(hover) {
+      dwell = null;
+      if (!inWear() || app.screen !== 'home_base' || app.settings) return;
+      const it = app.items()[app.sel];
+      if (app.peek && (!it || it.pick !== app.peek.slot)) app.peek = null;
+      if (!it || !it.entry) return;
+      if (hover) dwell = { kind: entryKind(it.entry), ticks: M.ticks(0.3) }; else lookKind = entryKind(it.entry);
+    }
+    function browse(slot, dir) {
+      dwell = null; lookKind = entryKind('pick:' + slot);
+      const opts = pickOptions(app.save, slot), worn = CO.worn(app.save)[slot] || null;
+      const cur = app.peek && app.peek.slot === slot ? app.peek.id : worn;
+      const next = opts[(opts.indexOf(cur) + dir + opts.length) % opts.length];
+      app.peek = null;
+      if (next && !CO.canEquip(app.save, next)) { app.peek = { slot, id: next }; app.sound('menuMove'); return; }
+      if (next === worn) { app.sound('menuMove'); return; }
+      CO.toggle(app.save, next || worn); persist(); app.sound('toggle');
+    }
     // Focus stays on a chip, tab or footer button; from a row it moves to the new list's first row.
     function changeChip(fn) {
       const it = app.items()[app.sel];
       if (!fn(app.filterList())) return;
-      app.sound('menuMove'); app.flash = null; app.buyPress = null;
-      app.sel = it && it.at === undefined ? indexOf(it.id) : firstRow();
+      app.sound('menuMove'); app.flash = null; app.buyPress = null; app.peek = null;
+      const chip = app.filterList().chip;
+      if (app.tab === 'journal') { app.section = chip; app.journalReveal = chip !== 'advancements' && reveal(chip); }
+      if (app.tab === 'loadout') { app.lsection = chip; app.loadoutReveal = reveal(chip); lookKind = 'armor'; }
+      app.sel = it && it.at === undefined && app.items().some((x) => x.id === it.id) ? indexOf(it.id) : firstRow();
+      moved();
     }
     // MY-77: the wheel scrolls the open list and keeps focus on a visible row.
     app.wheel = (n) => {
@@ -428,8 +434,12 @@
       app.laterHint = false;
       const f = app.filterList();
       if (!f || !f.scroll(n)) return false;
-      const it = app.items()[app.sel];
-      if (it && it.at !== undefined) app.sel = firstRow() + Math.max(f.top, Math.min(f.top + f.visible - 1, it.at));
+      const list = app.items(), it = list[app.sel];
+      if (it && it.at !== undefined) {
+        const seen = list.filter((x) => x.at !== undefined && x.at >= f.top && x.at < f.top + f.visible);
+        if (seen.length) app.sel = list.indexOf(it.at < f.top ? seen[0] : it.at >= f.top + f.visible ? seen[seen.length - 1] : it);
+        moved();
+      }
       app.hover = null;
       return true;
     };
@@ -470,7 +480,7 @@
       app.homeFrom = app.screen;
       app.tab = 'beacon';
       app.view = 'beacon';
-      app.page = 1; app.journalReveal = false; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements';
+      app.journalList.reset(); app.journalReveal = false; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements';
       app.reveal = reveal('homeBase') ? 'SPEND EMERALDS ON BEACON UPGRADES' : null;
       app.welcome = app.reveal ? { from: app.homeFrom } : null;
       app.tradeList.reset();
@@ -526,10 +536,10 @@
         if (M.Variety.pick(app.game(), id)) { app.pickReveal = false; go('playing'); }
         return;
       }
-      if (app.screen === 'home_base' && inWear() && id.startsWith('cosmetic_')) {
-        const it = app.items().find((x) => x.id === id);
-        if (it && CO.toggle(app.save, it.cosmetic)) { persist(); app.sound('toggle'); }
-        return;
+      if (app.screen === 'home_base' && inWear()) {
+        if (id.startsWith('pick_')) { lookKind = entryKind('pick:' + id.slice(5)); if (app.peek && app.peek.slot === id.slice(5)) app.sound('deny'); return; }
+        if (id.startsWith('look_')) { lookKind = entryKind(id.slice(5)); if (CO.toggle(app.save, id.slice(5))) { persist(); app.sound('toggle'); } else app.sound('deny'); return; }
+        if (id === 'goto_trades') { run('trades', code); app.tradeList.select(lookKind); app.sel = defaultRow(); app.tradeList.reveal(app.sel - firstRow()); return; }
       }
       if (app.screen === 'home_base' && app.tab === 'loadout') {
         const c = LOADOUT.find((x) => x.id === id);
@@ -554,22 +564,24 @@
         case 'beacon': case 'enchant': {
           const next = id === 'enchant' && app.table ? 'table' : 'beacon';
           if (app.tab === 'beacon' && app.view !== next) app.sound('menuMove');
-          app.tab = 'beacon'; app.view = next; app.journalReveal = false; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.page = 1; app.sel = defaultRow(); break;
+          app.tab = 'beacon'; app.view = next; app.journalReveal = false; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.sel = defaultRow(); break;
         }
         case 'loadout':
-          if (app.tab !== 'loadout') { app.tab = 'loadout'; app.journalReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.page = 1; app.lsection = 'loadout';
-            if (app.trades && !PR.hasLoadout(app.save)) { app.lsection = 'cosmetics'; app.page = Math.max(1, CO.EQUIP_PAGES.findIndex((p) => p.some((c) => app.save.cosmetics.includes(c))) + 1); }
+          if (app.tab !== 'loadout') { app.tab = 'loadout'; app.journalReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.loadoutList.reset(); app.lsection = 'loadout'; app.peek = null; lookKind = 'armor';
+            if (app.trades && !PR.hasLoadout(app.save)) { app.lsection = 'cosmetics'; app.loadoutList.select('cosmetics'); }
             app.loadoutReveal = reveal(app.lsection); app.sound('menuMove'); }
-          app.sel = firstRow(); break;
+          app.sel = firstRow(); app.loadoutList.reveal(0);
+          if (inWear() && !PR.hasLoadout(app.save)) {
+            const i = app.items().findIndex((x) => x.entry && (x.pick ? pickIds(x.pick) : [x.cosmetic]).some((c) => CO.canEquip(app.save, c)));
+            if (i >= 0) { app.sel = i; app.loadoutList.reveal(app.items()[i].at); }
+          }
+          moved(); break;
         case 'trades':
-          if (app.tab !== 'trades') { app.tab = 'trades'; app.journalReveal = false; app.loadoutReveal = false; app.section = 'advancements'; app.page = 1; app.tradeList.reset(); app.tradesReveal = reveal('trades'); app.sound('tab'); }
+          if (app.tab !== 'trades') { app.tab = 'trades'; app.journalReveal = false; app.loadoutReveal = false; app.section = 'advancements'; app.journalList.reset(); app.tradeList.reset(); app.tradesReveal = reveal('trades'); app.sound('tab'); }
           app.sel = defaultRow(); app.tradeList.reveal(app.sel - firstRow()); break;
         case 'journal':
-          if (app.tab !== 'journal') { app.tab = 'journal'; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.page = 1; app.journalReveal = reveal('journal'); app.sound('tab'); }
-          app.sel = firstRow(); break;
-        case 'section_label': stepSection(1); break;
-        case 'journal_prev': case 'cosmetics_prev': turnPage(-1); break;
-        case 'journal_next': case 'cosmetics_next': turnPage(1); break;
+          if (app.tab !== 'journal') { app.tab = 'journal'; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.journalReveal = reveal('journal'); app.sound('tab'); }
+          app.sel = firstRow(); app.journalList.reveal(0); break;
         case 'vitality': case 'recovery': case 'reach': case 'focus': {
           const cost = PR.nextCost(app.save.beacon, id);
           if (PR.buy(app.save, id)) { persist(); app.sound('purchase'); pressedBuy(id, cost); } else app.sound('deny');
@@ -681,6 +693,7 @@
         }
       }
 
+      if (dwell && --dwell.ticks <= 0) { lookKind = dwell.kind; dwell = null; }
       if (app.buyPress && --app.buyPress.ticks <= 0) app.buyPress = null;
       if (app.flash && ++app.flash.age >= app.flash.ticks) app.flash = null;
       if (app.float && ++app.float.age >= app.float.ticks) app.float = null;
@@ -743,18 +756,21 @@
           continue;
         }
         const fl = app.screen === 'home_base' ? app.filterList() : null;
-        if (fl && (k === 'KeyZ' || k === 'KeyC')) { app.hover = null; changeChip((f) => f.step(k === 'KeyZ' ? -1 : 1)); continue; }
+        if (fl && hasChips() && (k === 'KeyZ' || k === 'KeyC')) { app.hover = null; changeChip((f) => f.step(k === 'KeyZ' ? -1 : 1)); continue; }
         if (fl && (act === 'left' || act === 'right') && items[app.sel].chip) {
           const chips = items.filter((i) => i.chip), i = chips.indexOf(items[app.sel]);
           app.sel = indexOf(chips[(i + (act === 'left' ? -1 : 1) + chips.length) % chips.length].id); app.sound('menuMove');
           continue;
         }
-        if (app.screen === 'home_base' && app.trades && (app.tab === 'journal' || app.tab === 'loadout') && (k === 'KeyZ' || k === 'KeyC')) { stepSection(k === 'KeyZ' ? -1 : 1); continue; }
         if (app.screen === 'home_base' && (act === 'left' || act === 'right')) {
           const id = items[app.sel].id;
-          if (items[app.sel].section) { stepSection(act === 'left' ? -1 : 1); continue; }
+          if (items[app.sel].pick) { browse(items[app.sel].pick, act === 'left' ? -1 : 1); continue; }
+          if (items[app.sel].row === 'heroes') {
+            const row = items.filter((i) => i.row === 'heroes'), i = row.indexOf(items[app.sel]);
+            app.sel = indexOf(row[(i + (act === 'left' ? -1 : 1) + row.length) % row.length].id); app.sound('menuMove');
+            continue;
+          }
           if (id === 'play' || id === 'back') { app.sel = indexOf(id === 'back' ? 'play' : 'back'); app.sound('menuMove'); }
-          else if (items[app.sel].journal) turnPage(act === 'left' ? -1 : 1);
           else if (items[app.sel].slot) {
             const pair = items.filter((i) => i.slot === items[app.sel].slot);
             app.sel = indexOf(pair.find((i) => i.id !== id).id); app.sound('menuMove');
@@ -773,6 +789,7 @@
           const to = rows[(at + (act === 'up' ? -1 : 1) + rows.length) % rows.length];
           app.sel = indexOf(to.key === 'tabs' ? app.activeTab() : to.key === 'footer' ? 'back' : to.ids[Math.min(col, to.ids.length - 1)]); app.sound('menuMove');
           if (fl && items[app.sel].at !== undefined) fl.reveal(items[app.sel].at);
+          moved();
           continue;
         }
         const row = app.screen === 'victory' || app.screen === 'enchant' || app.screen === 'reset_confirm' || (app.screen === 'gameover' && !!app.runEnd);
@@ -803,9 +820,9 @@
         victoryTime: app.victoryTicks / E.tickHz, finished: app.finished,
         runEnd: app.runEnd ? { emeralds: app.runEnd.emeralds, paid: app.runEnd.paid, rewards: app.runEnd.rewards, unlocks: app.runEnd.unlocks.map((u) => u.id) } : null,
         progress: JSON.parse(JSON.stringify({ runs: app.save.runs, emeralds: app.save.emeralds, beacon: app.save.beacon, medals: app.save.medals, arenas: app.save.arenas, stats: app.save.stats, revealed: app.save.revealed, enchants: app.save.enchants, advancements: app.save.advancements, loadout: app.save.loadout, cosmetics: app.save.cosmetics })),
-        laterTabs: app.laterTabs(), badges: app.screen === 'home_base' ? app.badges() : [], welcome: app.welcome ? app.welcome.from : null, chip: app.tradeList.chip, scroll: app.tradeList.top,
+        laterTabs: app.laterTabs(), badges: app.screen === 'home_base' ? app.badges() : [], welcome: app.welcome ? app.welcome.from : null, chip: (app.filterList() || app.tradeList).chip, scroll: (app.filterList() || app.tradeList).top, peek: app.peek ? app.peek.id : null,
         trades: app.trades, section: app.section, lsection: app.lsection, tradesReveal: app.tradesReveal,
-        journal: app.journal, page: app.page, pageIds: app.pageIds(), journalReveal: app.journalReveal, loadoutReveal: app.loadoutReveal, pearlReveal: app.screen === 'arenas' ? app.pearlReveal : null, hazardReveal: app.screen === 'arenas' ? app.hazardReveal : null,
+        journal: app.journal, pageIds: app.pageIds(), journalReveal: app.journalReveal, loadoutReveal: app.loadoutReveal, pearlReveal: app.screen === 'arenas' ? app.pearlReveal : null, hazardReveal: app.screen === 'arenas' ? app.hazardReveal : null,
         pickTime: app.pickTicks / E.tickHz, pickReveal: app.pickReveal,
         challenge: app.challenge, arenaLayout: app.arenaLayout, curse: app.curse, challengeReveal: app.screen === 'arenas' ? app.challengeReveal : null,
         activeTab: app.activeTab(), buyPressed: app.buyPress ? app.buyPress.id : null, flash: app.flash ? app.flash.id : null, float: app.float ? app.float.amount : null,
@@ -820,7 +837,8 @@
   }
   M.createApp = createApp;
   M.HOME_HINTS = HINTS;
-  M.FilterList = { create: createFilterList, createWheel: createListWheel };
+  M.HOME_REVEALS = REVEALS;
+  M.FilterList = { create: createFilterList, createWheel: createListWheel, isHead, lookEntries, pickIds, pickOptions };
 
   if (isNode) module.exports = M;
 })();
