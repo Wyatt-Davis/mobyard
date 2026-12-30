@@ -154,7 +154,7 @@
     app.filterList = () => (inTrades() ? app.tradeList : app.journal && app.tab === 'journal' ? app.journalList : app.trades && app.tab === 'loadout' ? app.loadoutList : null);
     const hasChips = () => !!app.filterList() && (app.trades || inTrades());
     // A locked look being previewed: { slot, id }.
-    app.peek = null; let lookKind = null, lookItem = null, newLooks = []; // MY-91: category of the last picker changed or browsed
+    app.peek = null; let lookKind = null, lookItem = null, newLooks = [], newGoals = []; // MY-91: category of the last picker changed or browsed
     app.peekOn = (slot) => { const it = app.peek && app.peek.slot === slot && app.screen === 'home_base' && !app.settings ? app.items()[app.sel] : null; return it && it.pick === slot ? app.peek.id : null; };
     // MY-76: badges live in memory only. armed tabs may show an affordable badge; fresh tabs hold something new.
     const SHOPS = ['beacon', 'enchant', 'trades'];
@@ -202,6 +202,7 @@
       armed = new Set(SHOPS);
       if (goals.length || (app.trades && CO.gained(before, app.save.stats).length)) fresh.add('journal');
       if (got) fresh.add('trades');
+      newGoals = newGoals.concat(goals);
       if (got && app.trades) newLooks = newLooks.concat(app.save.cosmetics.filter((c) => !looks.includes(c)));
       if (got || goals.some((a) => PR.LOADOUT_IDS.includes(a))) fresh.add('loadout');
       persist();
@@ -209,7 +210,7 @@
     app.medalFor = (a, d) => app.save.medals[a + ':' + d] || 0;
     app.resetProgress = (confirmed) => {
       if (!M.Save.reset(app.save, confirmed)) return false;
-      armed = new Set(); fresh = new Set(); newArenas.clear(); newLooks = []; lookItem = null; banked = { n: 0, runs: 0 }; app.welcome = null; app.tradeList.reset(); app.journalList.reset(); app.section = 'advancements'; app.loadoutList.reset(); app.lsection = 'loadout';
+      armed = new Set(); fresh = new Set(); newArenas.clear(); newLooks = []; newGoals = []; lookItem = null; banked = { n: 0, runs: 0 }; app.welcome = null; app.tradeList.reset(); app.journalList.reset(); app.section = 'advancements'; app.loadoutList.reset(); app.lsection = 'loadout';
       persist();
       return true;
     };
@@ -535,6 +536,14 @@
       const i = Math.min(...at);
       app.loadoutList.reveal(i); app.sel = app.items().findIndex((x) => x.at === i);
     }
+    // MY-119: new, open, waiting on an arena, then earlier earned goals.
+    function orderGoals() {
+      const s = app.save, nether = PR.isOpen(s, 'nether'), six = M.Arena.IDS.every((a) => PR.isOpen(s, a));
+      const waits = (id) => (!nether && (id === 'underwater' || id === 'end')) || (!six && (id === 'bronzeAll' || id === 'bossAll'));
+      const rank = (id) => ((s.advancements || []).includes(id) ? (newGoals.includes(id) ? 0 : 3) : waits(id) ? 2 : 1);
+      app.journalList.groups[0].ids = [0, 1, 2, 3].flatMap((k) => PR.ADV.filter((id) => rank(id) === k));
+      newGoals = [];
+    }
     function openLook(id) {
       run('loadout', null);
       app.lsection = 'cosmetics'; app.loadoutList.select('cosmetics'); app.loadoutReveal = reveal('cosmetics');
@@ -641,7 +650,7 @@
       }
       run(id, code);
     }
-    function run(id, code) {
+    function run(id, code, plain) {
       if (app.screen === 'enchant') {
         if (M.Variety.pick(app.game(), id)) { app.pickReveal = false; go('playing'); }
         return;
@@ -649,7 +658,7 @@
       if (app.screen === 'home_base' && inWear()) {
         if (id.startsWith('pick_')) { if (app.peek && app.peek.slot === id.slice(5)) { lookItem = app.peek.id; lookKind = pickKind(app.peek.slot); deny(id); } return; }
         if (id.startsWith('look_')) { if (CO.toggle(app.save, id.slice(5))) { lookKind = CO.ITEMS[id.slice(5)].kind; lookItem = null; persist(); app.sound('toggle'); } else { lookItem = id.slice(5); lookKind = CO.ITEMS[lookItem].kind; deny(id); } return; }
-        if (id === 'goto_trades') { run('trades', code); if (lookKind) { app.tradeList.select(lookKind); const i = lookItem ? app.tradeList.ids().indexOf(lookItem) : -1; app.sel = i >= 0 ? firstRow() + i : defaultRow(); app.tradeList.reveal(app.sel - firstRow()); } return; }
+        if (id === 'goto_trades') { run('trades', code, true); if (lookKind) { app.tradeList.select(lookKind); const i = lookItem ? app.tradeList.ids().indexOf(lookItem) : -1; app.sel = i >= 0 ? firstRow() + i : defaultRow(); app.tradeList.reveal(app.sel - firstRow()); } return; }
       }
       if (app.screen === 'home_base' && app.tab === 'loadout') {
         const c = LOADOUT.find((x) => x.id === id);
@@ -695,10 +704,12 @@
           focusNewLook();
           moved(); break;
         case 'trades':
-          if (app.tab !== 'trades') { app.tab = 'trades'; app.journalReveal = false; app.loadoutReveal = false; app.section = 'advancements'; app.journalList.reset(); app.tradeList.reset(); app.tradesReveal = reveal('trades'); app.sound('tab'); }
+          if (app.tab !== 'trades') { app.tab = 'trades'; app.journalReveal = false; app.loadoutReveal = false; app.section = 'advancements'; app.journalList.reset(); app.tradeList.reset(); app.tradesReveal = reveal('trades'); app.sound('tab');
+            const g = plain ? null : app.tradeList.groups.find((q) => q.ids.some(canBuyTrade)); // MY-121
+            if (g) app.tradeList.select(g.id); }
           app.sel = defaultRow(); app.tradeList.reveal(app.sel - firstRow()); break;
         case 'journal':
-          if (app.tab !== 'journal') { app.tab = 'journal'; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.journalReveal = reveal('journal'); app.sound('tab'); }
+          if (app.tab !== 'journal') { app.tab = 'journal'; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); orderGoals(); app.journalReveal = reveal('journal'); app.sound('tab'); }
           app.sel = firstRow(); app.journalList.reveal(0); break;
         case 'vitality': case 'recovery': case 'reach': case 'focus': {
           const cost = PR.nextCost(app.save.beacon, id);

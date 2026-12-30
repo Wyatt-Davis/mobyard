@@ -1220,7 +1220,9 @@
         const pc = art.journal_a24.pieces[art.journal_a24.advancements[it.adv].icon], b = r.icon.box;
         g2.drawImage(images[pc.file], ox + b.x + Math.floor((b.w - pc.frame_size.w) / 2), oy + b.y + Math.floor((b.h - pc.frame_size.h) / 2));
       } else g2.drawImage(it.id === 'pearl' ? images[A23.unlock_icon.icon.file] : p15(icon), ox + r.icon.box.x, oy + r.icon.box.y);
-      glyph(it.label, ox + r.name.x, oy + r.name.y, r.name);
+      const UV = M.UI.unlockView(it);
+      glyph(UV.label, ox + r.name.x, oy + r.name.y, r.name);
+      if (UV.tag) glyph(UV.tag, ox + r.reward.value.x, oy + r.reward.value.y, Object.assign({}, r.reward.value, { color: '#ece2cc' }));
       if (it.reward > 0) {
         const v = r.reward.value, s = '+' + it.reward, ic = r.reward.icon;
         glyph(s, ox + v.x, oy + v.y, v);
@@ -1312,7 +1314,15 @@
     const p16 = (k) => images[A16.pieces[k].file];
     // MY-72: the shared buy button; b comes from M.UI.buyButton().
     function drawBuy(b, x, y) {
-      g2.drawImage(images[art.home_a39.pieces[b.piece].file], x, y);
+      const im = images[art.home_a39.pieces[b.piece].file];
+      if (b.progress) {
+        const K = b.progress, L = K.lock, tw = textBitmap(b.text, 'skb', 8, b.color).w, sx = x + Math.floor((b.w - (L.w + K.gap + tw)) / 2);
+        box(x, y, b.w, b.h, K.edge); box(x + 1, y + 1, b.w - 2, b.h - 2, b.background);
+        g2.drawImage(im, L.x, L.y, L.w, L.h, sx, y + L.y, L.w, L.h);
+        text(b.text, sx + L.w + K.gap, y + b.dy, 'skb', 8, b.color);
+        return;
+      }
+      g2.drawImage(im, x, y);
       if (!b.live) return;
       if (b.state !== 'buy') { text(b.text, x + b.w / 2, y + b.dy, 'skb', 8, b.color, 'center'); return; }
       const gem = images[art.progression_a15.pieces.emerald_inline.file], cost = String(b.cost);
