@@ -1428,11 +1428,12 @@
         ox = layout.arenaX + (app.shake && e.id ? M.UI.shakeX(app.shake, e.id) : 0);
         if (trades && ((e.id === A31.reveal.id && !app.tradesReveal) || (e.id === A31.reveal.hint && app.tradesReveal))) continue;
         if (e.type === 'hero_preview') {
-          const hero = PR.loadoutOf(s).hero, W2 = M.Cosmetics.worn(s);
+          const hero = PR.loadoutOf(s).hero, LP = M.UI.lookPreview(app), W2 = LP.worn;
           q33(e.piece, e.x, e.y);
           drawLook(e, W2);
           const pv = { hero: A27.heroes[hero].name, armor: W2.armor ? A33.items[W2.armor].name : e.none, cape: W2.cape ? A33.items[W2.cape].name : e.none };
           for (const t of [e.hero, e.armor, e.cape]) say(t, fillIn(t.text, pv));
+          if (LP.peek) glyph('PREVIEW', ox + e.hero.x + e.hero.max_w, oy + e.hero.y, Object.assign({}, e.hero, { align: 'right', color: '#ffc4b0' }));
           continue;
         }
         if (e.type === 'mastery_row') {

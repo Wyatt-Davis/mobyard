@@ -11,7 +11,7 @@
   const HINTS = Object.freeze({ beacon: 'BEACON POWERS HELP IN EVERY RUN', table: 'TABLE ENCHANTS JOIN YOUR PICKS FOR GOOD', loadout: 'CHOOSE WHO AND WHAT YOU BRING',
     trades: 'FILTERS: CLICK, UP/DOWN + ENTER, OR Z/C', journal: 'FINISH GOALS IN RUNS TO EARN REWARDS', play: 'READY? PICK AN ARENA NEXT',
     later: 'OPENS WITH A NEW HERO, WEAPON OR LOOK', filters: 'FILTERS: CLICK, UP/DOWN + ENTER, OR Z/C',
-    looks: 'LEFT / RIGHT OR CLICK ARROWS TO CHANGE', place: 'ENTER OR CLICK TO PLACE OR REMOVE',
+    looks: 'LEFT / RIGHT OR CLICK TO CHANGE', place: 'ENTER OR CLICK TO PLACE OR REMOVE',
     tabs: 'LEFT / RIGHT + ENTER, OR Q / E FOR TABS', earn: 'EARN EMERALDS IN RUNS TO BUY POWERS' });
   // First-visit lines of the Journal and Loadout views, shown in the footer hint's place.
   const REVEALS = Object.freeze({ advancements: 'FINISH GOALS IN YOUR RUNS TO EARN REWARDS', mastery: 'WEAPON KILLS UNLOCK SKINS AND EMERALDS', bestiary: 'DEFEAT MOBS TO FILL THE BESTIARY',
@@ -154,7 +154,7 @@
     app.filterList = () => (inTrades() ? app.tradeList : app.journal && app.tab === 'journal' ? app.journalList : app.trades && app.tab === 'loadout' ? app.loadoutList : null);
     const hasChips = () => !!app.filterList() && (app.trades || inTrades());
     // A locked look being previewed: { slot, id }.
-    app.peek = null; let lookKind = null; // MY-91: category of the last picker changed or browsed
+    app.peek = null; let lookKind = null, lookItem = null, newLooks = []; // MY-91: category of the last picker changed or browsed
     app.peekOn = (slot) => { const it = app.peek && app.peek.slot === slot && app.screen === 'home_base' && !app.settings ? app.items()[app.sel] : null; return it && it.pick === slot ? app.peek.id : null; };
     // MY-76: badges live in memory only. armed tabs may show an affordable badge; fresh tabs hold something new.
     const SHOPS = ['beacon', 'enchant', 'trades'];
@@ -202,13 +202,14 @@
       armed = new Set(SHOPS);
       if (goals.length || (app.trades && CO.gained(before, app.save.stats).length)) fresh.add('journal');
       if (got) fresh.add('trades');
+      if (got && app.trades) newLooks = newLooks.concat(app.save.cosmetics.filter((c) => !looks.includes(c)));
       if (got || goals.some((a) => PR.LOADOUT_IDS.includes(a))) fresh.add('loadout');
       persist();
     }
     app.medalFor = (a, d) => app.save.medals[a + ':' + d] || 0;
     app.resetProgress = (confirmed) => {
       if (!M.Save.reset(app.save, confirmed)) return false;
-      armed = new Set(); fresh = new Set(); newArenas.clear(); banked = { n: 0, runs: 0 }; app.welcome = null; app.tradeList.reset(); app.journalList.reset(); app.section = 'advancements'; app.loadoutList.reset(); app.lsection = 'loadout';
+      armed = new Set(); fresh = new Set(); newArenas.clear(); newLooks = []; lookItem = null; banked = { n: 0, runs: 0 }; app.welcome = null; app.tradeList.reset(); app.journalList.reset(); app.section = 'advancements'; app.loadoutList.reset(); app.lsection = 'loadout';
       persist();
       return true;
     };
@@ -311,7 +312,7 @@
       const key = app.tab === 'beacon' && app.table && app.view === 'table' ? 'table' : app.tab;
       const base = it && it.tab && app.tabs().length > 1 ? HINTS.tabs : null;
       if (key === 'journal') return app.journalReveal ? REVEALS[app.section] : base || (app.trades ? HINTS.filters : HINTS.journal);
-      if (key === 'loadout') return app.loadoutReveal ? REVEALS[app.lsection] || REVEALS.loadout : base ? base : inWear() ? (it && it.cosmetic ? HINTS.place : HINTS.looks) : app.trades ? HINTS.filters : HINTS.loadout;
+      if (key === 'loadout') return app.loadoutReveal ? REVEALS[app.lsection] || REVEALS.loadout : base ? base : it && it.choice && M.UI ? M.UI.cardDetail(app.save, it.choice) : inWear() ? (it && it.cosmetic ? HINTS.place : HINTS.looks) : app.trades ? HINTS.filters : HINTS.loadout;
       if (key === 'beacon' && app.reveal) return !canBuyBeacon() ? HINTS.earn : app.reveal;
       return base || HINTS[key] || HINTS.beacon;
     };
@@ -383,6 +384,7 @@
       else if (t.kind === 'arena') { app.choice.arena = t.id; app.sound('menuMove'); hazardLine(); }
       else if (t.kind === 'difficulty') { app.choice.difficulty = okDiff(t.id); app.sound('menuMove'); }
       else if (t.kind === 'curse') { app.curse = t.id; toggleCurse(); }
+      else if (t.kind === 'item' && app.screen === 'home_base' && !app.settings && inWear() && t.id.startsWith('pick_')) browse(t.id.slice(5), 1); // MY-118
       else if (t.kind === 'item') activate(t.id, null);
       else return false;
       return true;
@@ -474,7 +476,7 @@
       const opts = pickOptions(app.save, slot), worn = CO.worn(app.save)[slot] || null;
       const cur = app.peek && app.peek.slot === slot ? app.peek.id : worn;
       const next = opts[(opts.indexOf(cur) + dir + opts.length) % opts.length];
-      app.peek = null;
+      app.peek = null; lookItem = next;
       if (next && !CO.canEquip(app.save, next)) { app.peek = { slot, id: next }; app.sound('menuMove'); return; }
       if (next === worn) { app.sound('menuMove'); return; }
       CO.toggle(app.save, next || worn); persist(); app.sound('toggle');
@@ -486,8 +488,9 @@
       app.sound('menuMove'); app.flash = null; app.buyPress = null; app.peek = null; app.shake = null; app.sparks = null;
       const chip = app.filterList().chip;
       if (app.tab === 'journal') { app.section = chip; app.journalReveal = chip !== 'advancements' && reveal(chip); }
-      if (app.tab === 'loadout') { app.lsection = chip; app.loadoutReveal = reveal(chip); lookKind = null; }
+      if (app.tab === 'loadout') { app.lsection = chip; app.loadoutReveal = reveal(chip); lookKind = null; lookItem = null; }
       app.sel = it && it.at === undefined && app.items().some((x) => x.id === it.id) ? indexOf(it.id) : firstRow();
+      focusNewLook();
       moved();
     }
     // MY-77: the wheel scrolls the open list and keeps focus on a visible row.
@@ -522,6 +525,16 @@
       const it = app.items()[app.sel];
       return it && it.trade ? it.trade : null;
     };
+    const lookRow = (id) => { const slot = CO.slotOf(id); return slot === 'decor' ? id : 'pick:' + slot; };
+    // MY-118: a look earned since LOOKS was last open takes focus once.
+    function focusNewLook() {
+      if (!inWear() || !newLooks.length) return;
+      const ids = app.loadoutList.ids(), at = newLooks.filter((id) => CO.canEquip(app.save, id)).map((id) => ids.indexOf(lookRow(id))).filter((i) => i >= 0);
+      newLooks = [];
+      if (!at.length) return;
+      const i = Math.min(...at);
+      app.loadoutList.reveal(i); app.sel = app.items().findIndex((x) => x.at === i);
+    }
     function openLook(id) {
       run('loadout', null);
       app.lsection = 'cosmetics'; app.loadoutList.select('cosmetics'); app.loadoutReveal = reveal('cosmetics');
@@ -634,9 +647,9 @@
         return;
       }
       if (app.screen === 'home_base' && inWear()) {
-        if (id.startsWith('pick_')) { if (app.peek && app.peek.slot === id.slice(5)) deny(id); return; }
-        if (id.startsWith('look_')) { if (CO.toggle(app.save, id.slice(5))) { lookKind = CO.ITEMS[id.slice(5)].kind; persist(); app.sound('toggle'); } else deny(id); return; }
-        if (id === 'goto_trades') { run('trades', code); if (lookKind) { app.tradeList.select(lookKind); app.sel = defaultRow(); app.tradeList.reveal(app.sel - firstRow()); } return; }
+        if (id.startsWith('pick_')) { if (app.peek && app.peek.slot === id.slice(5)) { lookItem = app.peek.id; lookKind = pickKind(app.peek.slot); deny(id); } return; }
+        if (id.startsWith('look_')) { if (CO.toggle(app.save, id.slice(5))) { lookKind = CO.ITEMS[id.slice(5)].kind; lookItem = null; persist(); app.sound('toggle'); } else { lookItem = id.slice(5); lookKind = CO.ITEMS[lookItem].kind; deny(id); } return; }
+        if (id === 'goto_trades') { run('trades', code); if (lookKind) { app.tradeList.select(lookKind); const i = lookItem ? app.tradeList.ids().indexOf(lookItem) : -1; app.sel = i >= 0 ? firstRow() + i : defaultRow(); app.tradeList.reveal(app.sel - firstRow()); } return; }
       }
       if (app.screen === 'home_base' && app.tab === 'loadout') {
         const c = LOADOUT.find((x) => x.id === id);
@@ -671,7 +684,7 @@
           app.tab = 'beacon'; app.view = next; app.journalReveal = false; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.sel = defaultRow(); break;
         }
         case 'loadout':
-          if (app.tab !== 'loadout') { app.tab = 'loadout'; app.journalReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.loadoutList.reset(); app.lsection = 'loadout'; app.peek = null; lookKind = null;
+          if (app.tab !== 'loadout') { app.tab = 'loadout'; app.journalReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.loadoutList.reset(); app.lsection = 'loadout'; app.peek = null; lookKind = null; lookItem = null;
             if (app.trades && !PR.hasLoadout(app.save)) { app.lsection = 'cosmetics'; app.loadoutList.select('cosmetics'); }
             app.loadoutReveal = reveal(app.lsection); app.sound('menuMove'); }
           app.sel = firstRow(); app.loadoutList.reveal(0);
@@ -679,6 +692,7 @@
             const i = app.items().findIndex((x) => x.entry && (x.pick ? pickIds(x.pick) : [x.cosmetic]).some((c) => CO.canEquip(app.save, c)));
             if (i >= 0) { app.sel = i; app.loadoutList.reveal(app.items()[i].at); }
           }
+          focusNewLook();
           moved(); break;
         case 'trades':
           if (app.tab !== 'trades') { app.tab = 'trades'; app.journalReveal = false; app.loadoutReveal = false; app.section = 'advancements'; app.journalList.reset(); app.tradeList.reset(); app.tradesReveal = reveal('trades'); app.sound('tab'); }

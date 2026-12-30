@@ -322,6 +322,20 @@
   const PAIR = { x: [274, 452], y: 214, step: 40, w: 154, h: 36, or: 440, icon: { dx: 6, w: 20 }, text: 30, name: 9, line: 21, max: 119 };
   const NEED = { alex: (n) => ['REACH x' + n, 'COMBO'], villager: (n) => ['COLLECT ' + n, 'CHESTS'], ironGolem: (n) => ['DEFEAT ' + n, 'BOSSES'],
     mace: (n) => [n + ' SWORD KILLS'], windCharge: (n) => [n + ' POTION KILLS'], trident: (n) => [n + ' SKELETON-TYPES'] };
+  // MY-117: the same requirements with progress.
+  const DONE = { alex: (p, n) => ['REACH x' + n, 'BEST x' + p], villager: (p, n) => [p + '/' + n, 'CHESTS'], ironGolem: (p, n) => [p + '/' + n, 'BOSSES'],
+    mace: (p, n) => [p + '/' + n + ' SWORD KILLS'], windCharge: (p, n) => [p + '/' + n + ' POTION KILLS'], trident: (p, n) => [p + '/' + n + ' SHOOTERS'] };
+  const weaponStats = (id) => M.TUNING.progression.variants[id] || M.Weapons.base(id) || M.TUNING.expansion.weapons[id];
+  // MY-116: the footer line for a focused card.
+  function cardDetail(save, id) {
+    const P = M.TUNING.progression, h = P.heroes[id], w = weaponStats(id);
+    if (h) return pct(h.speed) + '% ' + (h.speed > 1 ? 'FASTER' : 'SLOWER') + (h.hp ? ', ' + (h.hp > 0 ? '+' : '') + h.hp + ' MAX HP' : '') +
+      (h.chestHeal ? ', CHESTS HEAL ' + h.chestHeal + ' HP INSTEAD OF ' + M.TUNING.expansion.chest.heal : '');
+    if (id === 'trident' && !save.advancements.includes(M.ART.loadout_a27.slots.find((s) => s.options[id]).options[id].requirement.advancement)) return 'KILL SKELETONS, BLAZES, GUARDIANS, SHULKERS';
+    return { steve: () => 'NORMAL SPEED AND HP', sword: () => 'QUICK SWING EVERY ' + w.cooldown + ' SEC', mace: () => 'HEAVY HIT EVERY ' + w.cooldown + ' SEC, BIG KNOCKBACK',
+      potion: () => 'SPLASH HITS A GROUP AND LIGHTS TNT', windCharge: () => 'WIDER BURST THAT KNOCKS MOBS BACK', crossbow: () => 'HITS UP TO ' + w.pierce + ' MOBS IN A LINE',
+      trident: () => 'FLIES OUT AND BACK, HITTING BOTH WAYS' }[id]();
+  }
   function cardView(save, e, focus) {
     const L = M.ART.loadout_a27, PR = M.Progression, P = M.TUNING.progression, cur = PR.loadoutOf(save), id = e.item;
     const S = e.slot ? L.slots.find((s) => s.slot === e.slot) : null, D = S ? S.options[id] : L.heroes[id];
@@ -329,8 +343,9 @@
     const v = e.slot ? PR.variantIn(e.slot) : null;
     const equipped = !locked && (e.slot ? (cur.variants.includes(v) ? id === v : S.default === id) : cur.hero === id);
     let lines;
-    if (locked) lines = NEED[id](P.adv[id].goal);
-    else if (e.slot) lines = [P.variants[id] ? P.variants[id].damage + ' DAMAGE, ' + P.variants[id].ammo + ' USES' : 'STARTER WEAPON'];
+    const done = locked ? Math.max(0, Math.min(P.adv[id].goal, PR.progressOf(save, id) || 0)) : 0;
+    if (locked) lines = done > 0 ? DONE[id](done, P.adv[id].goal) : NEED[id](P.adv[id].goal);
+    else if (e.slot) { const w = weaponStats(id); lines = [w.damage + ' DAMAGE, ' + w.ammo + ' USES']; }
     else if (!P.heroes[id]) lines = ['CLASSIC', 'NO CHANGES'];
     else {
       const h = P.heroes[id];
@@ -345,17 +360,36 @@
   }
   const LOOK = { y: 164, step: 28, x: 360, w: 246, h: 24, arrow: 16, icon: { dx: 18, dy: 4 }, value: { dx: 40, dy: 9 }, right: 16, label: 80, detail: 284 };
   const HEADS = { skin: 'SKINS', decor: 'DECOR', banner: 'BANNERS', trophy: 'TROPHIES' };
+  // MY-118: LOOKS details and preview.
+  function lookProgress(s, id) {
+    const c = M.Cosmetics.ITEMS[id], P = M.TUNING.progression, C = M.Cosmetics;
+    const [p, n] = c.need === 'advancement' ? [M.Progression.progressOf(s, c.adv), P.adv[c.adv].goal] : c.need === 'mastery' ? [C.kills(s.stats, c.weapon), P.mastery.kills[c.level - 1]]
+      : c.need === 'bestiary_biomes' ? [C.completed(s.stats), P.cosmetics.allayBiomes] : [0, 0];
+    if (!(n > 1 && p > 0)) return '';
+    return c.adv === 'tntBlast' ? ' (BEST ' + p + ')' : ' (' + Math.min(p, n) + '/' + n + ')';
+  }
+  function wornDetail(c, name) {
+    if (c.kind === 'poof') return 'EQUIPPED. COLORS PUFFS WHEN MOBS DIE';
+    if (c.kind === 'pet') return 'EQUIPPED. FOLLOWS YOU BUT NEVER FIGHTS';
+    const v = c.kind === 'skin' ? M.Progression.variantIn(M.Weapons.ORDER.indexOf(c.weapon) + 1) : null;
+    return v ? 'EQUIPPED. ALSO ON ' + M.ART.loadout_a27.slots.find((q) => q.options[v]).options[v].name : 'EQUIPPED: ' + name;
+  }
+  function lookPreview(app) {
+    const worn = M.Cosmetics.worn(app.save);
+    for (const k of ['armor', 'cape', 'pet']) { const id = app.peekOn ? app.peekOn(k) : null; if (id) return { worn: Object.assign({}, worn, { [k]: id }), peek: id }; }
+    return { worn, peek: null };
+  }
   function lookView(app, e, focus) {
     const C = M.Cosmetics, L = M.ART.loadout_a33, s = app.save, own = s.cosmetics || [];
     const base = { fill: focus ? ROW_FOCUS.fill : ROWFILL, border: focus ? GOLD : LINE, thick: focus ? 2 : 1, color: focus ? GOLD : CREAM };
-    const need = (id, I) => (L.items[id].coming_later_until && !M.FEATURES[L.items[id].coming_later_until] ? I.status : I.requirement);
+    const need = (id, I) => (L.items[id].coming_later_until && !M.FEATURES[L.items[id].coming_later_until] ? I.status : I.requirement + lookProgress(s, id));
     const file = (k) => L.pieces[k].file;
     if (e.pick) {
       const all = M.FilterList.pickIds(e.pick), c = C.ITEMS[all[0]], peek = app.peekOn ? app.peekOn(e.pick) : null;
       const id = peek || C.worn(s)[e.pick] || null, I = id ? cosmeticItem(s, id, false) : null, locked = !!I && I.locked;
       return Object.assign(base, { item: id, locked, label: c.kind === 'skin' ? C.SLOT_NAMES[c.weapon] : c.kind.toUpperCase(), value: I ? I.name : 'NONE', icon: I ? file(I.icon) : null,
         side: locked ? 'LOCKED' : all.filter((x) => own.includes(x)).length + ' OWNED', sideColor: locked ? SALMON : GREEN,
-        detail: !I ? 'NOTHING EQUIPPED' : locked ? need(id, I) : 'EQUIPPED: ' + I.name, detailColor: locked ? SALMON : BODY });
+        detail: !I ? 'NOTHING EQUIPPED' : locked ? need(id, I) : wornDetail(c, I.name), detailColor: locked ? SALMON : BODY });
     }
     const I = cosmeticItem(s, e.item, false);
     return Object.assign(base, { item: e.item, locked: I.locked, value: I.name, icon: file(I.icon), side: I.locked ? 'LOCKED' : I.equipped ? 'PLACED' : 'HIDDEN',
@@ -364,7 +398,7 @@
   function loadoutPanel(app) {
     const PR = M.Progression, P = M.TUNING.progression;
     const f = listOf(app, app.loadoutList, [{ id: 'loadout', label: 'HERO & WEAPONS', ids: [], visible: 1 }, { id: 'cosmetics', label: 'LOOKS', ids: M.FilterList.lookEntries(), visible: 4 }], app.lsection);
-    const out = [PANEL_BG, say('loadout_heading', 274, 83, 'LOADOUT', GOLD, { font: PRESS }), say('loadout_note', 606, 84, 'USED FROM NEXT RUN', CREAM, { align: 'right' })];
+    const out = [PANEL_BG, say('loadout_heading', 274, 83, 'LOADOUT', GOLD, { font: PRESS }), say('loadout_note', 606, 84, inWear(app) && app.save ? 'OWNED ' + (app.save.cosmetics || []).length + '/' + M.Cosmetics.IDS.length : 'USED FROM NEXT RUN', CREAM, { align: 'right' })];
     if (app.trades) out.push(...chipGrid(f.groups, { y: 96, w: 164, cols: 2, chip: f.chip }));
     if (inWear(app)) {
       const pv = M.ART.loadout_a33.elements.find((e) => e.type === 'hero_preview');
@@ -888,6 +922,6 @@
   const COMBO = { title: 'COMBO UNLOCKS', x: 16, y: 30, w: 608, h: 356, titleY: 42, subY: 65, gap: 16, rowX: 32, rowY: 80, rowW: 284, rowH: 32, step: 34, colGap: 8,
     strip: { y: 288, h: 54, slotX: 136, slotW: 112 }, back: COMBO_BACK, empty: 'BEAT A BOSS WAVE TO PICK ONE', hint: 'UP OR HOVER TO READ AN ENCHANTMENT',
     status: { earned: 'EARNED', locked: 'LOCKED', next: 'NEXT', ground: 'ON THE GROUND' }, subs: ['REACH THE xN COMBO IN A RUN TO UNLOCK EACH ONE', 'CHAIN KILLS TO RAISE YOUR COMBO'] };
-  M.UI = { shakeX, sparks, tradePreview, GEAR_VOL, SELECT, difficultyLines, difficultyInfo, arenaBrief, arenaCard, newTag, enchantDetail, enchantCard, pickContext, pickCards, comboEffect, comboRows, stripLine, END, LIST, endLayout, listLayout, endStats, victoryHelp, causeText, nextGoal, wrap2, PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  M.UI = { cardDetail, lookPreview, shakeX, sparks, tradePreview, GEAR_VOL, SELECT, difficultyLines, difficultyInfo, arenaBrief, arenaCard, newTag, enchantDetail, enchantCard, pickContext, pickCards, comboEffect, comboRows, stripLine, END, LIST, endLayout, listLayout, endStats, victoryHelp, causeText, nextGoal, wrap2, PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();
