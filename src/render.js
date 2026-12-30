@@ -1039,16 +1039,15 @@
       app.items().forEach((it, i) => {
         const st = art.screens.menu_states[i === app.sel ? 'selected' : 'normal'];
         const { x, y: yy, w } = M.UI.menuRect(layout, i, top, app.screen);
-        const side = app.screen === 'leave_confirm', on = i === app.sel;
-        if (it.danger) {
+        const side = app.screen === 'leave_confirm', on = i === app.sel, danger = it.danger || it.leave;
+        if (danger) {
           fill(x, yy, w, 24, on ? GOLD : '#c0504a');
           fill(x + (on ? 2 : 1), yy + (on ? 2 : 1), w - (on ? 4 : 2), 24 - (on ? 4 : 2), on ? '#5a1c20' : '#3a1418');
         } else nine(piece(st.piece), x, yy, w, 24, 3);
-        const dip = feel(app, it, on, st, x, yy, w, 24);
+        const dip = feel(app, it.leave ? { id: it.id, danger: true } : it, on, st, x, yy, w, 24);
         if (it.volume) { drawVolume(it, app.save.volume[it.volume], { x, y: yy }, st.color, dip, app.pressed ? app.pressed() : null); return; }
         const font = it.label.length > 16 ? 'skb' : 'ps';
-        if (it.leave) { fill(x, yy, w, 1, '#c0504a'); fill(x, yy + 23, w, 1, '#c0504a'); fill(x, yy, 1, 24, '#c0504a'); fill(x + w - 1, yy, 1, 24, '#c0504a'); }
-        const ink = it.danger ? '#ffd0c4' : st.color, b = textBitmap(it.label, font, 8, ink);
+        const ink = danger ? '#ffd0c4' : st.color, b = textBitmap(it.label, font, 8, ink);
         text(it.label, side ? x + w / 2 : cx, yy + Math.floor((24 - b.h) / 2) + dip, font, 8, ink, 'center');
       });
     }
@@ -1183,12 +1182,13 @@
       text(K.subs[1], sx + K.gap, oy + K.subY, 'skb', 8, LK.gold);
       for (const r of M.UI.comboRows(game)) {
         const x = ox + r.x, y = oy + r.y, got = r.state === 'earned', lit = r.state === 'next' || r.state === 'ground';
-        framed(x, y, r.w, r.h, got ? '#2e6a38' : lit ? GOLD : '#3a3444', got ? '#182c1c' : '#16121c');
+        const mark = r.state === 'ground' ? '#aaf0a0' : GOLD;
+        framed(x, y, r.w, r.h, got ? '#2e6a38' : lit ? mark : '#3a3444', got ? '#182c1c' : '#16121c');
         if (r.weapon) weaponIcon(game, r.weapon, x + 16, y + 16);
         else if (r.icon) g2.drawImage(images[r.icon], x + 8, y + 8);
         const ink = got || lit ? LK.cream : LK.body, b = text('x' + r.at, x + 32, y + 6, 'ps', 8, got || lit ? GOLD : LK.body);
         text(r.name, x + 32 + Math.max(32, b.w + 8), y + 6, 'ps', 8, ink);
-        text(r.status, x + r.w - 7, y + 7, 'skb', 8, got ? LK.bar : lit ? GOLD : LK.body, 'right');
+        text(r.status, x + r.w - 7, y + 7, 'skb', 8, got ? LK.bar : lit ? mark : LK.body, 'right');
         text(r.effect, x + 32, y + 19, 'skb', 8, LK.body);
       }
       const strip = M.UI.stripLayout(app, layout), items = app.items(), sel = items[app.sel] ? items[app.sel].id : 'back';
@@ -1271,6 +1271,7 @@
     }
     // MY-95: Game Over and Victory share this frame.
     function drawEnd(app) {
+      if (app.unlockList) { drawUnlockList(app); return; }
       const U = M.UI, K = U.END, E = U.endLayout(app), V = A15.victory, ox = layout.arenaX, oy = layout.arenaY, y = oy + E.y;
       const g = app.game(), end = app.runEnd, won = app.screen === 'victory', items = app.items(), sel = items[app.sel] ? items[app.sel].id : null;
       const goal = U.nextGoal(app), x = ox + K.left + (end.unlocks.length || goal ? 0 : V.no_unlocks_shift_x), rx = ox + K.right;
@@ -1305,7 +1306,6 @@
       }
       const help = U.victoryHelp(app);
       if (help) text(help, ox + 320, y + K.help, 'ps', 8, LK.body, 'center');
-      if (app.unlockList) drawUnlockList(app);
     }
 
     const A16 = art.home_base_a16;

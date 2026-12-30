@@ -184,7 +184,7 @@
       L.top = to;
       return true;
     }
-    function closeList() { app.unlockList = null; app.hover = null; app.sel = indexOf('more'); screenId++; }
+    function closeList() { app.sound('ui.back'); app.unlockList = null; app.hover = null; app.sel = indexOf('more'); screenId++; }
     const progressing = (g) => !!g && !!g.features.progression1;
     // MY-112: emeralds banked since the last Home Base visit, in memory only.
     let banked = { n: 0, runs: 0 };
@@ -702,13 +702,15 @@
           if (app.screen === 'leave_confirm') { leaveRun(app.leaving); break; }
           app.resetProgress(true);
           app.settings = false;
+          // MY-113: the erased run's end screen must not come back.
+          if (app.homeFrom && app.homeFrom !== 'title') { app.homeFrom = 'title'; app.session = null; app.runEnd = null; app.cause = null; app.unlockList = null; app.finished = false; }
           app.choice.arena = openArena(app.choice.arena);
           app.choice.difficulty = okDiff(app.choice.difficulty);
           if (!app.tabs().includes(app.tab)) { app.tab = 'beacon'; app.loadoutReveal = false; }
           go('home_base', defaultRow()); break;
         case 'restart': case 'quit': askLeave(id); break;
         case 'start': case 'retry': app.start(); break;
-        case 'more': app.unlockList = { top: 0 }; app.hover = null; screenId++; break;
+        case 'more': app.sound('ui.confirm'); app.unlockList = { top: 0 }; app.hover = null; screenId++; break;
         case 'keep_going': {
           app.runEnd = null;
           const g = app.game();

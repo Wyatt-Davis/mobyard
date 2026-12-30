@@ -54,8 +54,9 @@
     return null;
   }
   function nextGoal(app) {
-    const g = app.game && app.game(), s = app.save, PR = M.Progression;
+    const g = app.game && app.game(), PR = M.Progression;
     if (!g || !g.goals || !app.runEnd || app.runEnd.unlocks.length || !M.ART.journal_a24) return null;
+    const s = app.screen === 'victory' && !app.finished ? PR.previewState(app.save, g) : app.save;
     const nether = PR.isOpen(s, 'nether'), six = M.Arena.IDS.every((a) => PR.isOpen(s, a));
     let best = null;
     for (const id of PR.ADV) {
@@ -604,8 +605,8 @@
     const from = [['WAVES', E.perWave * r.wavesCleared], ['KILLS', E.perKills * Math.floor(game.kills / E.killsPer)], ['ELITES', E.perElite * r.elites],
       ['BOSSES', E.perBoss * r.bosses], ['VICTORY', r.won ? E.victory : 0]].filter((s) => s[1] > 0).map((s) => s[0]);
     const full = from.length ? 'FROM ' + from.join(', ') + (end.rewards > 0 ? ' + BONUS' : '') : 'FROM BONUS';
-    if (silkWidth(full) <= 260) return full;
-    for (let n = from.length - 1; n > 1; n--) { const t = 'FROM ' + from.slice(0, n).join(', ') + ' + MORE'; if (silkWidth(t) <= 260) return t; }
+    if (silkWidth(full) <= 400) return full;
+    for (let n = from.length - 1; n > 1; n--) { const t = 'FROM ' + from.slice(0, n).join(', ') + ' + MORE'; if (silkWidth(t) <= 400) return t; }
     return 'FROM ' + from[0] + ' + MORE';
   }
 
@@ -664,7 +665,7 @@
   function stripLine(app) {
     const g = app.game(), held = g.variety.owned, it = app.items()[app.sel];
     if (!held.length) return { text: COMBO.empty, detail: null };
-    if (!it || !held.includes(it.id)) return null;
+    if (!it || !held.includes(it.id)) return { text: COMBO.hint, detail: null };
     return { text: M.Variety.describe(it.id, g).join(' '), detail: enchantDetail(it.id) };
   }
   // Clickable areas for the current screen, matching what render.js draws.
@@ -752,7 +753,8 @@
   const KEYS = { w: 600, h: 340, top: 44, back: 302, pitch: 18, head: 18, gap: 10, cap: 14, pad: 4, cols: [[16, 288], [328, 256]] };
   function controlGroups(app) {
     const run = app && app.hasPearl && app.hasPearl() ? RUN_KEYS.slice(0, 5).concat([['ENDER PEARL', 'K / C']], RUN_KEYS.slice(5)) : RUN_KEYS;
-    const home = app && app.tabs && app.tabs().length ? [{ title: 'HOME BASE', col: 1, rows: HOME_KEYS }] : [];
+    const reach = app && app.tabs && app.tabs().length && (app.settings || (app.hasHome && app.hasHome()));
+    const home = reach ? [{ title: 'HOME BASE', col: 1, rows: app.trades ? HOME_KEYS : HOME_KEYS.filter((k) => k[0] !== 'FILTER') }] : [];
     return [{ title: 'IN A RUN', col: 0, rows: run }, { title: 'MENUS', col: 1, rows: MENU_KEYS }, ...home, { title: 'ANYWHERE', col: 1, rows: ANY_KEYS }];
   }
   const controls = (app) => controlGroups(app).flatMap((g) => g.rows);
@@ -884,7 +886,7 @@
   }
   // MY-81: the in-run upgrades screen.
   const COMBO = { title: 'COMBO UNLOCKS', x: 16, y: 30, w: 608, h: 356, titleY: 42, subY: 65, gap: 16, rowX: 32, rowY: 80, rowW: 284, rowH: 32, step: 34, colGap: 8,
-    strip: { y: 288, h: 54, slotX: 136, slotW: 112 }, back: COMBO_BACK, empty: 'BEAT A BOSS WAVE TO PICK ONE',
+    strip: { y: 288, h: 54, slotX: 136, slotW: 112 }, back: COMBO_BACK, empty: 'BEAT A BOSS WAVE TO PICK ONE', hint: 'UP OR HOVER TO READ AN ENCHANTMENT',
     status: { earned: 'EARNED', locked: 'LOCKED', next: 'NEXT', ground: 'ON THE GROUND' }, subs: ['REACH THE xN COMBO IN A RUN TO UNLOCK EACH ONE', 'CHAIN KILLS TO RAISE YOUR COMBO'] };
   M.UI = { shakeX, sparks, tradePreview, GEAR_VOL, SELECT, difficultyLines, difficultyInfo, arenaBrief, arenaCard, newTag, enchantDetail, enchantCard, pickContext, pickCards, comboEffect, comboRows, stripLine, END, LIST, endLayout, listLayout, endStats, victoryHelp, causeText, nextGoal, wrap2, PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;

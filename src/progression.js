@@ -93,6 +93,16 @@
     return { key, paid, rewards: rewards + bonus, emeralds: paid + rewards + bonus, rank: rank2, unlocks: shown, opened, advancements: earned, cosmetics };
   }
 
+  // MY-114: the state banking this run now would leave. Writes to neither the save nor the run.
+  function previewState(save, game) {
+    const r = game.run;
+    if (r.banked) return save;
+    const key = game.arenaId + ':' + game.difficulty, rank = Math.max(save.medals[key] || 0, medalRank(game.wave.number, r.cleared));
+    const after = Object.assign({}, save, { stats: addStats(save.stats, game), medals: Object.assign({}, save.medals, rank > 0 ? { [key]: rank } : {}), arenas: save.arenas.concat(openedBy(save, game)) });
+    if (game.goals) after.advancements = save.advancements.concat(met(after));
+    return after;
+  }
+
   function bank(save, game) {
     const r = game.run;
     if (r.banked) return r.banked;
@@ -288,7 +298,7 @@
     },
   });
 
-  M.Progression = { CURSES, cleanCurses, hasHardcore, hasCurses, cursesOf, toggleCurse, hardcore, HERO_IDS, VARIANT_IDS, LOADOUT_IDS, hasLoadout, loadoutOf, variantIn, equip, SLOTS, COUNTERS, stats, ADV, LABELS, BOSSES, progressOf, met, award, MEDALS, createRun, onKill, onClear, emeralds, medalRank, preview, bank,
+  M.Progression = { previewState, CURSES, cleanCurses, hasHardcore, hasCurses, cursesOf, toggleCurse, hardcore, HERO_IDS, VARIANT_IDS, LOADOUT_IDS, hasLoadout, loadoutOf, variantIn, equip, SLOTS, COUNTERS, stats, ADV, LABELS, BOSSES, progressOf, met, award, MEDALS, createRun, onKill, onClear, emeralds, medalRank, preview, bank,
     BIOMES, isOpen, openedBy, BEACON, UPGRADES, maxRank, rankOf, level, spent, nextCost, buy, resetBeacon, fullBeacon, modifiers, cap, PROFILES };
   if (isNode) module.exports = M;
 })();
