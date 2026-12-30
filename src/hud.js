@@ -155,7 +155,7 @@
     const frames = p.slots.slice().sort((a, b) => a.x - b.x);
     return M.Weapons.HOTBAR.map((w, i) => {
       const f = frames[i], art = p.slots.find((s) => s.weapon === w), dx = f.x - art.x, dy = f.y - art.y;
-      return Object.assign({}, art, { slot: i + 1, x: f.x, y: f.y, icon: Object.assign({}, art.icon, { x: art.icon.x + dx, y: art.icon.y + dy }), key: Object.assign({}, f.key) });
+      return Object.assign({}, art, { slot: i + 1, x: f.x, y: f.y, dx, dy, icon: Object.assign({}, art.icon, { x: art.icon.x + dx, y: art.icon.y + dy }), key: Object.assign({}, f.key) });
     });
   }
   M.Hud = { LOOK, scoreText, topPanels, BOSSES, comboTag, bannerLines, banner, prompt, bottomPanels, hotbarSlots, hearts, items, FEET, BAND, overlaps, tagPosition, tagSize, TAG, INFINITY, bossName, drainLeft, boss, nextText, slotState, panelAlpha };

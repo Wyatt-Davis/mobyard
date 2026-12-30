@@ -88,6 +88,10 @@
     const live = on && (!opts.qa || !!profile);
     app.profile = profile;
     app.isOpen = (a) => !live || PR.isOpen(app.save, a);
+    app.live = live;
+    // MY-106: arenas a run opened this session, in memory only.
+    const newArenas = new Set();
+    app.isNewArena = (a) => newArenas.has(a) && app.isOpen(a);
     app.hasHome = () => on && app.save.runs > 0;
     app.homeFrom = null;
     app.arenaFrom = null;
@@ -180,6 +184,7 @@
       if (keepBest && g.score.points > app.best()) app.save.best[g.arenaId + ':' + g.difficulty] = g.score.points;
       const before = app.save.stats, adv = (app.save.advancements || []).slice(), looks = (app.save.cosmetics || []).slice();
       app.runEnd = M.Progression.bank(app.save, g);
+      for (const a of app.runEnd.opened) newArenas.add(a);
       const goals = (app.save.advancements || []).filter((a) => !adv.includes(a)), got = (app.save.cosmetics || []).some((c) => !looks.includes(c));
       armed = new Set(SHOPS);
       if (goals.length || (app.trades && CO.gained(before, app.save.stats).length)) fresh.add('journal');
@@ -190,7 +195,7 @@
     app.medalFor = (a, d) => app.save.medals[a + ':' + d] || 0;
     app.resetProgress = (confirmed) => {
       if (!M.Save.reset(app.save, confirmed)) return false;
-      armed = new Set(); fresh = new Set(); app.welcome = null; app.tradeList.reset(); app.journalList.reset(); app.section = 'advancements'; app.loadoutList.reset(); app.lsection = 'loadout';
+      armed = new Set(); fresh = new Set(); newArenas.clear(); app.welcome = null; app.tradeList.reset(); app.journalList.reset(); app.section = 'advancements'; app.loadoutList.reset(); app.lsection = 'loadout';
       persist();
       return true;
     };
@@ -396,6 +401,7 @@
       return done;
     };
     app.cancelPress = () => { down = null; };
+    app.pressed = () => (down && down.screen === screenId ? down : null);
 
     // Music and Effects volume, 0–100% in steps of 10, clamped at both ends.
     app.setVolume = (k, dir) => {
@@ -409,6 +415,7 @@
       if (!app.isOpen(okArena(arena))) { app.sound('deny'); return false; }
       app.choice = { arena: okArena(arena), difficulty: okDiff(difficulty) };
       app.runs++;
+      newArenas.delete(app.choice.arena);
       if (app.arenaFrom) app.homeFrom = null;
       app.runEnd = null; app.finished = false; app.victoryTicks = 0;
       const base = opts.seed === undefined ? 1 : opts.seed;
@@ -498,7 +505,7 @@
     // One shared line for hazards and boss patterns, the first time an open arena with them is focused.
     function hazardLine() {
       const a = app.choice.arena;
-      if (app.journal && !app.pearlReveal && !app.challengeReveal && !app.hazardReveal && M.Hazards.ARENAS.includes(a) && app.isOpen(a) && reveal('hazards')) app.hazardReveal = 'HAZARDS AND BOSS ATTACKS';
+      if (app.journal && !app.pearlReveal && !app.challengeReveal && !app.hazardReveal && M.Hazards.ARENAS.includes(a) && app.isOpen(a) && reveal('hazards')) app.hazardReveal = 'NEW: HAZARDS + BOSS MOVES';
     }
     function openArenas(from = null) {
       app.pearlReveal = app.journal && app.hasPearl() && reveal('pearl') ? 'ENDER PEARL: K OR C' : null;

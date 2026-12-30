@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const isNode = typeof module === 'object' && module.exports && typeof require === 'function';
-  if (isNode) { require('./game.js'); require('./art-manifest.js'); require('./scaling.js'); require('./surround.js'); }
+  if (isNode) { require('./game.js'); require('./art-manifest.js'); require('./scaling.js'); require('./surround.js'); require('./fx.js'); }
   const M = globalThis.Mobyard || (globalThis.Mobyard = {});
 
   const E = M.ENGINE;
@@ -422,12 +422,31 @@
     }
     const A22 = art.elites_a22, A23 = art.pearl_a23;
     const stamp = (file, an, x, y) => ctx.drawImage(images[file], Math.round(x - an.x), Math.round(y - an.y));
+    // MY-107: one white silhouette per frame, made on first use.
+    const silhouettes = new Map();
+    function silhouette(s) {
+      let c = silhouettes.get(s.img);
+      if (!c) {
+        c = makeCanvas(s.img.width, s.img.height);
+        const o = c.getContext('2d');
+        o.drawImage(s.img, 0, 0); o.globalCompositeOperation = 'source-in'; o.fillStyle = '#ffffff'; o.fillRect(0, 0, c.width, c.height);
+        c.file = 'flash:' + s.file;
+        silhouettes.set(s.img, c);
+      }
+      return c;
+    }
     function drawActor(a) {
       if (a.elite) {
         const R = A22.glow[a.elite.ring], p = M.project(a.x, a.y, 0);
         stamp(R.frames[Math.floor(a.elite.t / R.frame_duration_s) % R.frames.length], R.anchor, p.x, p.y);
       }
       if (a.draw) a.draw(); else drawSprite(a.s, a.x, a.y);
+      if (a.flash) {
+        const p = M.project(a.x, a.y, a.s.h);
+        ctx.globalAlpha = M.Fx.FEEL.flashAlpha;
+        ctx.drawImage(silhouette(a.s), Math.round(p.x - a.s.ax), Math.round(p.y - a.s.ay));
+        ctx.globalAlpha = 1;
+      }
       if (a.layers && a.layers.length) {
         const p = M.project(a.x, a.y, a.s.h), x = Math.round(p.x - a.s.ax), y = Math.round(p.y - a.s.ay);
         for (const l of a.layers) ctx.drawImage(l, x, y);
@@ -577,7 +596,7 @@
       });
     }
 
-    function drawGame(game) {
+    function drawGame(game, marks = false, feel = null) {
       const actors = [];
       const h = game.hero;
       const blinkOff = h.protection > 0 && !(game.variety && game.variety.pearl && game.variety.pearl.guard) && game.state === 'playing' && Math.floor(h.protection / 5) % 2 === 1;
@@ -603,7 +622,9 @@
       }
       const tf = M.ticks(M.TUNING.tnt.flash);
       for (const m of game.mobs) {
-        const a = withFx({ s: animSprite(M.Anim.mob(m), m.facing), x: m.x, y: m.y, shadow: mobShadow[m.kind] || shadow, order: 0 }, m);
+        const pose = M.Anim.mob(m);
+        const a = withFx({ s: animSprite(pose, m.facing), x: m.x, y: m.y, shadow: mobShadow[m.kind] || shadow, order: 0 }, m);
+        if (feel && pose.set !== 'creeper_flash' && feel.flashing(m)) a.flash = true;
         if (m.elite) {
           const info = A22.mobs[m.kind];
           a.elite = { trait: m.elite, t: game.tick / E.tickHz, ring: info ? info.ring : A22.fallback.ring, mark: info ? info.mark_offset : { x: 0, y: -a.s.ay - 3 } };
@@ -639,6 +660,10 @@
         actors.push({ s: Object.assign({}, f, { h: 12 * (1 - t) + 24 * 4 * t * (1 - t) }), x: p.x, y: p.y, shadow: smallShadow, order: 2 });
       }
       pickupActors(game, look, actors);
+      if (marks) for (const k of M.Fx.markers(game)) {
+        const s = pickupActors({ pickups: [k.p], variants: game.variants }, look, [])[0].s, q = M.project(k.p.x, k.p.y, s.h || 0);
+        actors.push({ draw: () => stamp(k.file, k.anchor, q.x, q.y - s.ay + k.dy), x: k.p.x, y: k.p.y + 0.5, order: 4 });
+      }
       for (const p of game.projectiles) {
         if (p.kind === 'skull') { actors.push({ s: skulls[p.dir], x: p.x, y: p.y, order: 2 }); continue; }
         const sh = p.look && shots[p.look];
@@ -672,6 +697,19 @@
         actors.push({ s: e.kind === 'splash' ? skinS(look, e.wind ? 'windCharge' : 'potion', frames[f]) : frames[f], x: e.x, y: e.y, shadow: e.kind === 'poof' ? smallShadow : null, order: 3 });
       }
       drawScene(actors, true, game.arenaId, game.scorches, game);
+      if (feel) for (const f of feel.bursts()) drawSprite(sprite(f, art.combo_a42.milestone_burst), h.x, h.y);
+    }
+    // The shaken world stays inside the arena; its edge pixels fill the strip it leaves.
+    function drawWorld(s) {
+      const X = layout.arenaX, Y = layout.arenaY, W = frame.width, H = frame.height;
+      if (!s || !s.amp) { vctx.drawImage(frame, X, Y); return; }
+      const dx = s.x, dy = s.y, ax = Math.abs(dx), ay = Math.abs(dy), w = W - ax, h = H - ay;
+      const sx = dx < 0 ? ax : 0, sy = dy < 0 ? ay : 0, tx = X + (dx > 0 ? ax : 0), ty = Y + (dy > 0 ? ay : 0);
+      vctx.drawImage(frame, sx, sy, w, h, tx, ty, w, h);
+      const ex = dx > 0 ? 0 : W - 1, ey = dy > 0 ? 0 : H - 1, gx = dx > 0 ? X : X + w, gy = dy > 0 ? Y : Y + h;
+      if (ax) vctx.drawImage(frame, ex, sy, 1, h, gx, ty, ax, h);
+      if (ay) vctx.drawImage(frame, sx, ey, w, 1, tx, gy, w, ay);
+      if (ax && ay) vctx.drawImage(frame, ex, ey, 1, 1, gx, gy, ax, ay);
     }
 
     const ammoText = (game) => { const a = game.inventory[game.hero.weapon].ammo; return a === Infinity ? '∞' : String(a); };
@@ -725,22 +763,35 @@
       g2.drawImage(layer, 0, 0, rect.w, rect.h, rect.x, rect.y, rect.w, rect.h);
       g2.globalAlpha = 1;
     }
-    function drawHotbar(game, x, y) {
-      const p = H9.hotbar;
+    function drawHotbar(game, x, y, fx) {
+      const p = H9.hotbar, B = M.Fx.BAR, F = M.Fx.LOOK, EM = art.combo_a42.empty_mark;
       g2.drawImage(images[p.file], x, y);
       for (const s of M.Hud.hotbarSlots(p)) {
         const st = M.Hud.slotState(game, s.weapon), ss = p.slot_states[st];
         g2.drawImage(images[ss.file], x + s.x, y + s.y);
-        const va = variantArt(game, s.weapon), ic = va ? va.hotbar_icon : s.icon;
+        const va = variantArt(game, s.weapon), ic = va ? Object.assign({}, va.hotbar_icon, { x: va.hotbar_icon.x + s.dx, y: va.hotbar_icon.y + s.dy }) : s.icon;
+        const am = fx ? M.Fx.ammo(game, s.weapon) : null, empty = !!am && am.state === 'empty', lit = !!am && fx.refilled(s.weapon);
+        if (empty) g2.globalAlpha = EM.icon_alpha;
         g2.drawImage(st === 'locked' ? images[ic.locked_file] : skinImg(game.look, M.Weapons.variantOf(game, s.weapon) || s.weapon, ic.file), x + ic.x, y + ic.y);
+        if (empty) { g2.globalAlpha = 1; g2.drawImage(images[EM.file], x + s.x + EM.slot_offset.x, y + s.y + EM.slot_offset.y); }
+        if (am) {
+          box(x + s.x + B.x, y + s.y + B.y, B.w, B.h, F.track);
+          if (am.px > 0) box(x + s.x + B.x, y + s.y + B.y, am.px, B.h, lit ? F.lost : am.color);
+        }
+        if (lit) {
+          const sx = x + s.x, sy = y + s.y, sw = ss.frame_size.w, sh = ss.frame_size.h;
+          box(sx, sy, sw, 2, F.ammo); box(sx, sy + sh - 2, sw, 2, F.ammo); box(sx, sy, 2, sh, F.ammo); box(sx + sw - 2, sy, 2, sh, F.ammo);
+        }
         glyph(s.key.text, x + s.key.x, y + s.key.y, Object.assign({}, s.key, { color: ss.key_color }));
       }
     }
-    function drawBoss(b, x, y) {
+    function drawBoss(b, x, y, fx) {
       const p = H9.boss_bar, hb = p.health_bar;
       g2.drawImage(images[p.file], x, y);
       for (const t of p.text) glyph(M.Hud.bossName(b), x + t.x, y + t.y, t);
       const fill = Math.round(hb.w * Math.max(0, b.hp) / b.maxHp);
+      const tail = fx ? Math.round(hb.w * Math.max(0, fx.trail(b)) / b.maxHp) : 0;
+      if (tail > fill) box(x + hb.x + fill, y + hb.y, tail - fill, hb.h, M.Fx.LOOK.trail);
       if (fill > 0) g2.drawImage(images[hb.fill], 0, 0, fill, hb.h, x + hb.x, y + hb.y, fill, hb.h);
     }
     const LK = M.Hud.LOOK;
@@ -770,6 +821,16 @@
         }
       });
     }
+    function easeBanner(b, e) {
+      const at = e.dy ? Object.assign({}, b, { y: b.y + e.dy }) : b;
+      if (e.alpha >= 1 || at.w > layer.width) { drawBanner(at); return; }
+      const prev = g2;
+      lctx.clearRect(0, 0, layer.width, layer.height);
+      g2 = lctx; drawBanner(Object.assign({}, at, { x: 0, y: 0 })); g2 = prev;
+      g2.globalAlpha = e.alpha;
+      g2.drawImage(layer, 0, 0, at.w, at.h + 1, at.x, at.y, at.w, at.h + 1);
+      g2.globalAlpha = 1;
+    }
     function drawBanner(b) {
       const cx = b.x + Math.floor(b.w / 2);
       box(b.x, b.y + b.h, b.w, 1, LK.shadow);
@@ -779,7 +840,15 @@
       if (b.sub) text(b.sub, cx, b.y + 19, 'skb', 8, LK.salmon, 'center');
     }
     const slab = (r, edge, fill) => { box(r.x, r.y + r.h, r.w, 1, LK.shadow); framed(r.x, r.y, r.w, r.h, edge, fill); };
-    function drawTop(game, VW) {
+    const heartTints = {};
+    function heartTint(color) {
+      if (heartTints[color]) return heartTints[color];
+      const c = makeCanvas(hFull.width, hFull.height), o = c.getContext('2d');
+      o.drawImage(hFull, 0, 0); o.globalCompositeOperation = 'source-in'; o.fillStyle = color; o.fillRect(0, 0, c.width, c.height);
+      c.file = 'heart:' + color;
+      return (heartTints[color] = c);
+    }
+    function drawTop(game, VW, fx) {
       const { wave, score, mult, hp } = M.Hud.topPanels(game, VW), h = game.hero;
       slab(wave, LK.edge);
       text('WAVE', wave.x + 6, wave.y + 8, 'skb', 8, LK.cream);
@@ -787,7 +856,7 @@
       if (wave.total) text(wave.total, wave.x + wave.tx, wave.y + 8, 'skb', 8, LK.body);
       glyph(score.text, Math.floor(VW / 2), score.y - 1, { font: 'MobyardPress', size: score.size, color: LK.cream, align: 'center', outline: LK.ink });
       slab(mult, LK.multEdge, LK.mult);
-      text(mult.text, mult.x + Math.ceil(mult.w / 2), mult.y + 4, 'ps', 8, LK.cream, 'center');
+      text(mult.text, mult.x + Math.ceil(mult.w / 2), mult.y + 4 - (fx ? fx.bump() : 0), 'ps', 8, LK.cream, 'center');
       box(mult.x + 6, mult.y + 15, mult.w - 12, 3, LK.multTrack);
       const left = Math.round((mult.w - 12) * mult.left);
       if (left > 0) box(mult.x + 6, mult.y + 15, left, 3, LK.gold);
@@ -796,17 +865,19 @@
       const row = M.Hud.hearts(h.maxHp, HE.pieces.hearts);
       for (let k = 0; k < row.count; k++) {
         const v = h.hp - k * 2;
-        g2.drawImage(v >= 2 ? hFull : v === 1 ? hHalf : hEmpty, hp.x + 24 + k * row.spacing, hp.y + 7);
+        const tint = fx ? fx.heart(k) : null;
+        g2.drawImage(tint ? heartTint(tint) : v >= 2 ? hFull : v === 1 ? hHalf : hEmpty, hp.x + 24 + k * row.spacing, hp.y + 7);
       }
     }
-    function drawHud(game, extras = true, prompt = false, bare = false) {
+    function drawHud(game, extras = true, prompt = false, bare = false, fx = null) {
       const VW = layout.viewW, VH = layout.viewH;
       const h = game.hero;
       const hp = M.project(h.x, h.y, 0);
       const hero = { x: Math.round(layout.arenaX + hp.x), y: Math.round(layout.arenaY + hp.y) };
       const w = h.weapon;
+      const low = fx ? M.Fx.ammoLabel(game) : null;
       const values = {
-        weapon: { name: M.Weapons.of(game, w).name.toUpperCase(), ammo: 'AMMO ' + ammoText(game) },
+        weapon: { name: M.Weapons.of(game, w).name.toUpperCase(), ammo: low ? low.text : 'AMMO ' + ammoText(game) },
         hero_tag: { ammo: ammoText(game) },
       };
       const hs0 = heroSprite(game), own = heroArt(game);
@@ -817,7 +888,7 @@
         for (const k of game.killScores) {
           const q = M.project(k.x, k.y, 0), t = k.age / k.life;
           g2.globalAlpha = t > 0.6 ? Math.max(0, (1 - t) / 0.4) : 1;
-          outlined('+' + k.points, layout.arenaX + q.x, layout.arenaY + q.y - 30 - Math.round(14 * t), 'skb', 8, GOLD, 'center');
+          outlined('+' + k.points, layout.arenaX + q.x, layout.arenaY + q.y - 30 - Math.round(14 * t), fx && fx.large(k) ? 'ps' : 'skb', 8, GOLD, 'center');
           g2.globalAlpha = 1;
         }
       }
@@ -832,10 +903,18 @@
         bottom.push({ x: hq.x, y: hq.y, w: H9.hotbar.frame_size.w, h: H9.hotbar.frame_size.h });
         if (M.Hud.boss(game)) bottom.push(rectOf(H9.boss_bar));
       }
+      const F = M.Fx.LOOK, edge = fx ? fx.edge() : 0;
+      if (edge > 0) {
+        const e = F.edge;
+        g2.globalAlpha = edge;
+        box(0, 0, VW, e, F.hurt); box(0, VH - e, VW, e, F.hurt); box(0, e, e, VH - 2 * e, F.hurt); box(VW - e, e, e, VH - 2 * e, F.hurt);
+        g2.globalAlpha = 1;
+      }
+      let tagRect = null;
       for (const name of hudOrder) {
         const p = HE.pieces[name];
         if (name === 'hero_tag' && game.state !== 'playing') continue;
-        if (name === 'wave') { drawTop(game, VW); continue; }
+        if (name === 'wave') { drawTop(game, VW, fx); continue; }
         if (name === 'score' || name === 'multiplier' || name === 'hearts') continue;
         let { x, y } = M.Surround.place(p, VW, VH, hero);
         if (name === 'hero_tag') {
@@ -843,6 +922,14 @@
           const tag = tagBitmap(values.hero_tag.ammo, fill);
           ({ x, y } = M.Hud.tagPosition(hero.x, hero.y, tag.width, tag.height, next, bottom, own && own.hero_tag));
           g2.drawImage(tag, x, y);
+          tagRect = { x, y, w: tag.width, h: tag.height };
+          const fl = fx && extras ? fx.floats() : [];
+          if (fl.length) {
+            const walls = bottom.concat([tagRect, next && Object.assign({}, next, { h: next.h + 1 }), pearlRect && M.Fx.keyAt(pearlRect)]);
+            const S = M.Fx.stackAt(fl.map((f) => { const b = textBitmap(f.text, 'skb', 8, f.color); return Object.assign(f, { w: b.w, h: b.h }); }), hero.x, hero.y, VW, VH, walls);
+            if (S.dropped) fx.dropFloats(S.dropped);
+            for (const q of S.at) outlined(q.f.text, q.x, q.y, 'skb', 8, q.f.color);
+          }
           continue;
         }
         if (name === 'weapon') {
@@ -857,20 +944,30 @@
       if (pearlRect) {
         const H = A23.hud, ic = H.icon, full = M.ticks(M.TUNING.progression.pearl.cooldown);
         const progress = Math.max(0, Math.min(1, 1 - pearl.cooldown / full)), rows = Math.round(ic.h * progress);
-        faded(pearlRect, heroBox, (px, py) => {
+        const key = fx ? fx.pearl() : null, K = M.Fx.keyAt(pearlRect), up = pearlRect.y - K.y;
+        const area = key ? { x: pearlRect.x, y: K.y, w: K.x + K.w - pearlRect.x, h: pearlRect.h + up } : pearlRect;
+        faded(area, heroBox, (ax, ay) => {
+          const px = ax, py = ay + (key ? up : 0);
           g2.drawImage(images[progress >= 1 ? H.ready_file : H.file], px, py);
           g2.drawImage(images[ic.empty], px + ic.x, py + ic.y);
           if (rows > 0) g2.drawImage(images[ic.filled], 0, ic.h - rows, ic.w, rows, px + ic.x, py + ic.y + ic.h - rows, ic.w, rows);
+          if (!key) return;
+          const kx = px + K.x - pearlRect.x, ky = py - up;
+          if (key.flash) { box(px, py, pearlRect.w, 1, F.trail); box(px, py + pearlRect.h - 1, pearlRect.w, 1, F.trail); box(px, py, 1, pearlRect.h, F.trail); box(px + pearlRect.w - 1, py, 1, pearlRect.h, F.trail); }
+          g2.globalAlpha = key.alpha;
+          framed(kx, ky, K.w, K.h, key.flash ? F.lost : LK.cream, key.flash ? F.keyFlash : LK.cap);
+          text(key.key, kx + 3, ky + 3, 'skb', 8, key.flash ? GOLD : LK.cream);
+          g2.globalAlpha = 1;
         });
       }
       if (next) drawCombo(next, heroBox);
       if (fb) {
         const hb = H9.hotbar, hp9 = M.Surround.place(hb, VW, VH);
-        faded({ x: hp9.x, y: hp9.y, w: hb.frame_size.w, h: hb.frame_size.h }, heroBox, (px, py) => drawHotbar(game, px, py));
+        faded({ x: hp9.x, y: hp9.y, w: hb.frame_size.w, h: hb.frame_size.h }, heroBox, (px, py) => drawHotbar(game, px, py, fx));
         const b = M.Hud.boss(game);
         if (b) {
           const bb = H9.boss_bar, bp = M.Surround.place(bb, VW, VH);
-          faded({ x: bp.x, y: bp.y, w: bb.frame_size.w, h: bb.frame_size.h }, heroBox, (px, py) => drawBoss(b, px, py));
+          faded({ x: bp.x, y: bp.y, w: bb.frame_size.w, h: bb.frame_size.h }, heroBox, (px, py) => drawBoss(b, px, py, fx));
         }
       }
       function drawPiece(name, p, x, y, grow) {
@@ -893,7 +990,7 @@
             g2.drawImage(infinity(t.color).c, x + t.x + 1 + pb.adv, y + t.y + 1);
             continue;
           }
-          glyph(v, x + t.x + mid, y + t.y, t);
+          glyph(v, x + t.x + mid, y + t.y, low && name === 'weapon' && t.id === 'ammo' ? Object.assign({}, t, { color: low.color }) : t);
         }
         if (p.hearts) {
           const hs = p.hearts, row = M.Hud.hearts(h.maxHp, p);
@@ -920,7 +1017,7 @@
 
       if (extras && prompt) drawPrompt(M.Hud.prompt(VW, VH, M.Hud.bottomPanels(VW, VH)), heroBox);
       const msg = extras && game.state === 'playing' ? game.notices[0] : null;
-      if (msg) drawBanner(M.Hud.banner(msg, game, VW, next));
+      if (msg) easeBanner(M.Hud.banner(msg, game, VW, next), fx ? M.Fx.bannerEase(game) : { dy: 0, alpha: 1 });
     }
 
     function dim(opacity = P.dim_overlay.opacity) {
@@ -929,6 +1026,14 @@
       g2.globalAlpha = 1;
     }
     const fill = box;
+    const ring = (x, y, w, h, c) => { box(x, y, w, 1, c); box(x, y + h - 1, w, 1, c); box(x, y + 1, 1, h - 2, c); box(x + w - 1, y + 1, 1, h - 2, c); };
+    // MY-109: the button art is flat inside its border, so one fill covers both baked arrows at any width.
+    function feel(app, it, on, st, x, y, w, h) {
+      const b = M.Fx.button(app, it, on);
+      if (b.plain) { box(x + 2, y + 2, w - 4, h - 4, st.background); ring(x + 2, y + 2, w - 4, h - 4, st.color); }
+      if (b.border) { ring(x + 1, y + 1, w - 2, h - 2, b.border); ring(x + 2, y + 2, w - 4, h - 4, b.border); }
+      return b.dip;
+    }
     function menu(app, cx) {
       const top = M.UI.menuTop(app.screen, layout, app);
       app.items().forEach((it, i) => {
@@ -939,22 +1044,24 @@
           fill(x, yy, w, 24, on ? GOLD : '#c0504a');
           fill(x + (on ? 2 : 1), yy + (on ? 2 : 1), w - (on ? 4 : 2), 24 - (on ? 4 : 2), on ? '#5a1c20' : '#3a1418');
         } else nine(piece(st.piece), x, yy, w, 24, 3);
-        if (it.volume) { drawVolume(it, app.save.volume[it.volume], { x, y: yy }, st.color); return; }
+        const dip = feel(app, it, on, st, x, yy, w, 24);
+        if (it.volume) { drawVolume(it, app.save.volume[it.volume], { x, y: yy }, st.color, dip, app.pressed ? app.pressed() : null); return; }
         const font = it.label.length > 16 ? 'skb' : 'ps';
         if (it.leave) { fill(x, yy, w, 1, '#c0504a'); fill(x, yy + 23, w, 1, '#c0504a'); fill(x, yy, 1, 24, '#c0504a'); fill(x + w - 1, yy, 1, 24, '#c0504a'); }
         const ink = it.danger ? '#ffd0c4' : st.color, b = textBitmap(it.label, font, 8, ink);
-        text(it.label, side ? x + w / 2 : cx, yy + Math.floor((24 - b.h) / 2), font, 8, ink, 'center');
+        text(it.label, side ? x + w / 2 : cx, yy + Math.floor((24 - b.h) / 2) + dip, font, 8, ink, 'center');
       });
     }
     // MY-86: label, minus, ten steps, percent, plus.
-    function drawVolume(it, v, r, color) {
+    function drawVolume(it, v, r, color, dip = 0, held = null) {
       const V = M.UI.PAUSE;
-      text(M.UI.VOLUME[it.id][1], r.x + V.label, r.y + 9, 'skb', 8, color);
+      text(M.UI.VOLUME[it.id][1], r.x + V.label, r.y + 9 + dip, 'skb', 8, color);
       for (const b of M.UI.volumeButtons(r)) {
         const up = b.kind === 'vol_up', c = (up ? v >= 100 : v <= 0) ? LK.bevel : color;
         framed(b.x, b.y, b.w, b.h, c, LK.fill);
-        box(b.x + 4, b.y + 7, 8, 2, c);
-        if (up) box(b.x + 7, b.y + 4, 2, 8, c);
+        const d = held && held.kind === b.kind && held.id === it.id ? 1 : 0;
+        box(b.x + 4, b.y + 7 + d, 8, 2, c);
+        if (up) box(b.x + 7, b.y + 4 + d, 2, 8, c);
       }
       for (let k = 0; k < 10; k++) {
         const sx = r.x + V.bar + k * V.step;
@@ -989,14 +1096,20 @@
           g2.drawImage(img(st.piece), ox + e.x, oy + e.y);
           const th = lock ? lock.thumbnail : e.thumbnail;
           g2.drawImage(images[th.file], ox + th.x, oy + th.y);
-          label(e.name, e.name.text, st.color);
+          const card = M.UI.arenaCard(app, e, !!lock);
+          if (card.isNew) {
+            const N = M.UI.newTag(th, images[th.file].width), b = textBitmap(N.text, 'skb', 8, N.color);
+            framed(ox + N.x - 1, oy + N.y - 1, N.w + 2, N.h + 2, N.color, N.fill);
+            text(N.text, ox + N.x + N.w / 2, oy + N.y + Math.floor((N.h - b.h) / 2), 'skb', 8, N.color, 'center');
+          }
+          glyph(e.name.text, ox + e.name.x, oy + card.nameY, Object.assign({}, e.name, { font: card.font, color: st.color }));
           if (lock) {
             g2.drawImage(img(lock.lock.piece), ox + lock.lock.x, oy + lock.lock.y);
             g2.drawImage(img(lock.requirement_box.piece), ox + lock.requirement_box.x, oy + lock.requirement_box.y);
             const PA = M.TUNING.progression.path;
             for (const r of lock.requirement) label(r, fillIn(r.text, { path_nether_wave: PA.nether.wave, path_end_wave: PA.end.wave }));
-            label(lock.status, lock.status.text, st.best_color);
-          } else label(e.best, e.best.text.replace(/\{best_\w+\}/, String(app.bestFor(e.arena, app.choice.difficulty))), st.best_color);
+            label(lock.status, card.text, st.best_color);
+          } else label(e.best, card.text, card.color || st.best_color);
           if (e.medal) {
             const rank = !lock && app.medalFor ? app.medalFor(e.arena, app.choice.difficulty) : 0;
             g2.drawImage(img(e.medal.socket.piece), ox + e.medal.socket.x, oy + e.medal.socket.y);
@@ -1023,6 +1136,12 @@
           }
           glyph(e.id === 'back' && app.arenaFrom === 'home_base' ? 'HOME BASE' : off ? 'LOCKED' : e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
         }
+      }
+      for (const l of M.UI.difficultyInfo(app) || []) text(l.text, ox + l.x, oy + l.y, 'skb', 8, l.color, l.align);
+      const brief = M.UI.arenaBrief(app);
+      if (brief) {
+        text(brief.boss, ox + brief.x, oy + brief.y1, 'skb', 8, LK.cream, 'left');
+        if (brief.floor) text(brief.floor, ox + brief.x, oy + brief.y2, 'skb', 8, LK.body, 'left');
       }
       const info = M.UI.arenaInfo(app);
       if (info) {
@@ -1076,7 +1195,8 @@
       if (strip) drawStrip(app, strip, sel);
       const st = U.menu_states[sel === 'back' ? 'selected' : 'normal'], B = K.back;
       g2.drawImage(img(st.piece), ox + B.x, oy + B.y);
-      glyph('BACK', ox + 320, oy + B.y + 8, { align: 'center', font: 'MobyardPress', size: 8, color: st.color });
+      const dip = feel(app, { id: 'back' }, sel === 'back', st, ox + B.x, oy + B.y, B.w, B.h);
+      glyph('BACK', ox + 320, oy + B.y + 8 + dip, { align: 'center', font: 'MobyardPress', size: 8, color: st.color });
     }
 
     const A15 = art.progression_a15;
@@ -1146,7 +1266,8 @@
       }
       const st = A15.victory.menu_states_narrow.selected;
       g2.drawImage(p15(st.piece), ox + B.back.x, oy + B.back.y);
-      glyph('BACK', ox + 320, oy + B.back.y + 8, Object.assign({}, B.back, { align: 'center', font: 'MobyardPress', size: 8, color: st.color }));
+      const dip = feel(app, { id: 'list_back' }, true, st, ox + B.back.x, oy + B.back.y, B.back.w, B.back.h);
+      glyph('BACK', ox + 320, oy + B.back.y + 8 + dip, Object.assign({}, B.back, { align: 'center', font: 'MobyardPress', size: 8, color: st.color }));
     }
     // MY-95: Game Over and Victory share this frame.
     function drawEnd(app) {
@@ -1169,7 +1290,7 @@
         if (more) {
           const c = U.SMALL_BUTTON[sel === 'more' ? 'focused' : 'normal'], m = E.more;
           framed(ox + m.x, oy + m.y, m.w, m.h, c.border, c.fill);
-          text(more.label, ox + m.x + m.w / 2, oy + m.y + 5, 'skb', 8, c.color, 'center');
+          text(more.label, ox + m.x + m.w / 2, oy + m.y + 5 + M.Fx.button(app, more, sel === 'more').dip, 'skb', 8, c.color, 'center');
         }
       } else if (goal) {
         text('NEXT GOAL', rx + 1, y + K.top, 'ps', 8, GOLD);
@@ -1179,7 +1300,8 @@
       for (const e of E.buttons) {
         const st = (e.states ? V[e.states] : V.menu_states)[sel === e.id ? 'selected' : 'normal'], it = items.find((q) => q.id === e.id);
         g2.drawImage(p15(st.piece), ox + e.x, oy + e.y);
-        glyph(it ? it.label : e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
+        const dip = feel(app, { id: e.id }, sel === e.id, st, ox + e.x, oy + e.y, e.w, e.h);
+        glyph(it ? it.label : e.label, ox + e.text_x, oy + e.text_y + dip, Object.assign({}, e, { color: st.color }));
       }
       const help = U.victoryHelp(app);
       if (help) text(help, ox + 320, y + K.help, 'ps', 8, LK.body, 'center');
@@ -1587,8 +1709,10 @@
         const logo = piece('logo');
         const top = M.UI.titleTop(layout, app);
         g2.drawImage(logo, cx - Math.floor(logo.width / 2), top);
-        panel(cx - 110, top + 64, cx + 109, top + 64 + 150 + Math.max(0, app.items().length - 4) * 30);
+        const end = top + 64 + 150 + Math.max(0, app.items().length - 4) * 30;
+        panel(cx - 110, top + 64, cx + 109, end);
         menu(app, cx);
+        outlined(M.Fx.BUTTON.hint, cx, end + M.Fx.BUTTON.hintGap, 'ps', 8, CREAM, 'center');
       } else if (app.screen === 'arenas') {
         drawArenaSelect(app);
       } else if (app.screen === 'controls') {
@@ -1650,10 +1774,11 @@
       g2 = vctx;
       vctx.drawImage(backdrop, 0, 0);
       if (game) {
-        drawGame(game);
-        vctx.drawImage(frame, layout.arenaX, layout.arenaY);
-        const alpha = app.hudAlpha ? app.hudAlpha() : 1, extras = app.hudExtras ? app.hudExtras() : true;
-        if (alpha >= 1) drawHud(game, extras, !!app.promptOn && app.promptOn(), app.screen === 'upgrades');
+        const extras = app.hudExtras ? app.hudExtras() : true, fx = M.Fx.of(game).update();
+        drawGame(game, extras, extras ? fx : null);
+        drawWorld(extras ? fx.shake() : null);
+        const alpha = app.hudAlpha ? app.hudAlpha() : 1;
+        if (alpha >= 1) drawHud(game, extras, !!app.promptOn && app.promptOn(), app.screen === 'upgrades', fx);
         else if (alpha > 0) {
           if (!fadeLayer || fadeLayer.width !== view.width || fadeLayer.height !== view.height) {
             fadeLayer = makeCanvas(view.width, view.height);
@@ -1661,7 +1786,7 @@
           }
           g2 = fadeLayer.getContext('2d');
           g2.clearRect(0, 0, fadeLayer.width, fadeLayer.height);
-          drawHud(game, false, false);
+          drawHud(game, false, false, false, fx);
           g2 = vctx;
           vctx.globalAlpha = alpha; vctx.drawImage(fadeLayer, 0, 0); vctx.globalAlpha = 1;
         }

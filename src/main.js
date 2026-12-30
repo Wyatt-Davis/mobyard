@@ -133,6 +133,11 @@
 
   M.Render.loadArt().then((images) => {
     renderer = M.Render.createRenderer(images);
+    const calm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    if (calm) {
+      M.Fx.reduceMotion(calm.matches);
+      if (calm.addEventListener) calm.addEventListener('change', (e) => M.Fx.reduceMotion(e.matches));
+    }
     renderer.resize(layout);
     app = M.createApp({
       seed, fixedSeed: qa, qa, onFullscreen: toggleFullscreen,
@@ -164,6 +169,7 @@
       last = now;
       while (acc >= stepMs) {
         if (app.step(input.poll()) === 'clear') input.clear();
+        if (app.game()) M.Fx.of(app.game()).update();
         acc -= stepMs;
       }
       sound.follow(app);

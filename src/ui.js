@@ -794,10 +794,57 @@
     }
     return Object.assign(at, { locked: false, title, color: CREAM, goal, icon });
   }
+  // MY-104 to MY-106: Arena select explained.
+  const SELECT = { left: 28, right: 612, max: 136, pitch: 10, drop: 2, infoX: 32, nameUp: 2, tag: { text: 'NEW', h: 10, pad: 3, inset: 2 }, none: 'NO SCORE YET' };
+  const diffPct = (v) => Math.round(Math.abs(v - 1) * 100) + '%';
+  function difficultyLines(d, live) {
+    const T = M.TUNING, D = d === 'hardcore' ? T.progression.hardcore : T.expansion.difficulties[d] || T.expansion.difficulties.normal;
+    const start = 'START ON WAVE ' + D.startWave, left = [];
+    if (D.startWave > 1) left.push(start);
+    if (D.heroDamage !== 1) left.push('TAKE ' + diffPct(D.heroDamage) + (D.heroDamage < 1 ? ' LESS' : ' MORE') + ' DAMAGE');
+    if (D.speed !== 1) left.push('MOBS ' + diffPct(D.speed) + (D.speed < 1 ? ' SLOWER' : ' FASTER'));
+    if (!left.length) left.push('THE STANDARD RUN', start);
+    const right = ['SCORE x' + D.score];
+    if (live) right.push('EMERALDS x' + T.progression.emeralds.difficulty[d]);
+    return { left: left.slice(0, 2), right };
+  }
+  function difficultyInfo(app) {
+    const row = arenaSelect(M.ART, app).layout.elements.find((e) => e.type === 'menu_item' && e.id === 'start');
+    if (!row) return null;
+    const L = difficultyLines(app.choice.difficulty, !!app.live);
+    // Sits a little below the row's middle, clear of the curse line above it.
+    const top = (n) => row.y + Math.floor((row.h - (n - 1) * SELECT.pitch - 6) / 2) + SELECT.drop;
+    const side = (list, x, align, colors) => list.map((text, i) => ({ text, x, y: top(list.length) + i * SELECT.pitch, align, color: colors[i] }));
+    return side(L.left, SELECT.left, 'left', [CREAM, BODY]).concat(side(L.right, SELECT.right, 'right', [GOLD, GREEN]));
+  }
+  const FLOOR = { open: 'NO FLOOR HAZARDS', heavy: 'NO FLOOR HAZARDS', rooms: 'COBWEBS SLOW YOU', nether: 'SAND SLOWS, MAGMA BURNS', end: 'CHORUS GROWTH SLOWS', underwater: 'KELP SLOWS YOU' };
+  function arenaBrief(app) {
+    const a = app.choice.arena;
+    if (!M.FEATURES.biomes || app.pearlReveal || app.challengeReveal || app.hazardReveal || (app.isOpen && !app.isOpen(a))) return null;
+    const r = M.TUNING.biomes.roster[a];
+    return { x: SELECT.infoX, y1: INFO.y1, y2: INFO.y2, boss: 'BOSS: ' + M.Hud.bossName(r ? r.ravager : {}), floor: app.journal ? FLOOR[a] || null : null };
+  }
+  // What one arena card says. color null keeps the card state's colour.
+  function arenaCard(app, e, locked) {
+    let text, color = null;
+    if (locked) {
+      const need = M.TUNING.progression.path[e.arena], n = need && need.wave && app.save && app.save.stats ? M.Progression.progressOf(app.save, e.arena) : 0;
+      text = n > 0 ? 'LOCKED: WAVE ' + Math.min(n, need.wave) + '/' + need.wave : e.locked.status.text;
+    } else {
+      const best = app.bestFor(e.arena, app.choice.difficulty);
+      if (best > 0) text = e.best.text.replace(/\{best_\w+\}/, M.Hud.scoreText(best));
+      else { text = SELECT.none; color = BODY; }
+    }
+    return { text, color, font: PRESS, nameY: e.name.y - SELECT.nameUp, isNew: !locked && !!app.isNewArena && app.isNewArena(e.arena) };
+  }
+  function newTag(th, w) {
+    const G = SELECT.tag, tw = silkWidth(G.text) + 2 * G.pad;
+    return { x: th.x + w - G.inset - tw, y: th.y + G.inset, w: tw, h: G.h, text: G.text, fill: GREEN, color: INK };
+  }
   // MY-81: the in-run upgrades screen.
   const COMBO = { title: 'COMBO UNLOCKS', x: 16, y: 30, w: 608, h: 356, titleY: 42, subY: 65, gap: 16, rowX: 32, rowY: 80, rowW: 284, rowH: 32, step: 34, colGap: 8,
     strip: { y: 288, h: 54, slotX: 136, slotW: 112 }, back: COMBO_BACK, empty: 'BEAT A BOSS WAVE TO PICK ONE',
     status: { earned: 'EARNED', locked: 'LOCKED', next: 'NEXT', ground: 'ON THE GROUND' }, subs: ['REACH THE xN COMBO IN A RUN TO UNLOCK EACH ONE', 'CHAIN KILLS TO RAISE YOUR COMBO'] };
-  M.UI = { enchantDetail, enchantCard, pickContext, pickCards, comboEffect, comboRows, stripLine, END, LIST, endLayout, listLayout, endStats, victoryHelp, causeText, nextGoal, wrap2, PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  M.UI = { SELECT, difficultyLines, difficultyInfo, arenaBrief, arenaCard, newTag, enchantDetail, enchantCard, pickContext, pickCards, comboEffect, comboRows, stripLine, END, LIST, endLayout, listLayout, endStats, victoryHelp, causeText, nextGoal, wrap2, PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();
