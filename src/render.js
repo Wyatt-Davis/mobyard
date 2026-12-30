@@ -1,0 +1,1391 @@
+(function () {
+  'use strict';
+  const isNode = typeof module === 'object' && module.exports && typeof require === 'function';
+  if (isNode) { require('./game.js'); require('./art-manifest.js'); require('./scaling.js'); require('./surround.js'); }
+  const M = globalThis.Mobyard || (globalThis.Mobyard = {});
+
+  const E = M.ENGINE;
+  const CREAM = '#fff4dc', GOLD = '#ffd246', INK = '#100c12', EDGE = '#e8d6aa', PANEL = '#16121c';
+
+  function makeCanvas(w, h) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    return c;
+  }
+
+  function loadImage(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Could not load ' + file));
+      img.src = 'art/' + file;
+    });
+  }
+
+  // Cosmetic overlays are decoded from src/cosmetic-art.js when a hero first wears them.
+  const lazy = (f) => f.startsWith('armor_a32/') || f.startsWith('cosmetics_a35/held/');
+  async function loadArt() {
+    const art = M.ART;
+    const images = {};
+    const pngs = art.assets.filter((a) => a.file.endsWith('.png') && !lazy(a.file));
+    await Promise.all(pngs.map(async (a) => { images[a.file] = await loadImage(a.file); }));
+    await Promise.all(art.fonts.map(async (f) => {
+      const face = new FontFace(f.family, 'url(art/' + f.file + ')', { weight: String(f.weight) });
+      await face.load();
+      document.fonts.add(face);
+    }));
+    return images;
+  }
+
+  function createRenderer(images) {
+    const art = M.ART;
+    const frame = makeCanvas(E.viewW, E.viewH);
+    const ctx = frame.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    let view = makeCanvas(E.viewW, E.viewH), vctx = view.getContext('2d');
+    let g2 = ctx;
+    let layout = M.computeLayout(E.viewW, E.viewH, 1);
+    let backdrop = null;
+
+    const byFile = {};
+    for (const a of art.assets) byFile[a.file] = a;
+    const sprite = (file, set) => {
+      const a = byFile[file] || set;
+      const an = (a && a.anchor) || set.anchor;
+      return { img: images[file], file, ax: an.x, ay: an.y, h: (a && a.height_offset) || 0 };
+    };
+    const facings = (set) => M.DIRS.map((d) => sprite(set.facings[d.name], set));
+    const chars = {};
+    for (const k of Object.keys(art.characters)) chars[k] = facings(art.characters[k]);
+    const walk = {}, atk = {};
+    for (const [k, set] of Object.entries(Object.assign({}, art.animations.walk, art.animations.walk_v2))) walk[k] = M.DIRS.map((d) => set.facings[d.name].map((f) => sprite(f, set)));
+    for (const [k, set] of Object.entries(art.animations.attack)) atk[k] = facings(set);
+    // MY-A10 replaces the skeleton's S-facing walk pair.
+    for (const [k, set] of Object.entries(art.walk_a10 || {})) for (const [f, frames] of Object.entries(set.facings)) walk[k][M.dirIndex(f)] = frames.map((file) => ({ img: images[file], ax: set.anchor.x, ay: set.anchor.y, h: 0 }));
+    const A8 = art.characters_a8;
+    const mobShadow = {};
+    for (const k of ['spider', 'ravager']) {
+      chars[k] = facings(A8[k]);
+      const ws = A8.animations.walk[k];
+      walk[k] = M.DIRS.map((d) => ws.facings[d.name].map((f) => sprite(f, ws)));
+      atk[k] = facings(A8.animations.attack[k]);
+    }
+    const pose = { ravager: { windup: facings(A8.animations.windup.ravager), charge: facings(A8.animations.charge.ravager) } };
+    const A13 = art.characters_a13;
+    const biomeMobs = Object.values(A13.roster).flatMap((r) => Object.values(r));
+    for (const k of biomeMobs) {
+      chars[k] = facings(A13[k]);
+      const ws = A13.animations.walk[k];
+      walk[k] = M.DIRS.map((d) => ws.facings[d.name].map((f) => sprite(f, ws)));
+      atk[k] = facings(A13.animations.attack[k]);
+      if (A13.animations.windup[k]) pose[k] = { windup: facings(A13.animations.windup[k]), charge: facings(A13.animations.charge[k]) };
+    }
+    const animSprite = (an, dir) => {
+      if (pose[an.set] && pose[an.set][an.kind]) return pose[an.set][an.kind][dir];
+      if (an.kind === 'attack' && atk[an.set]) return atk[an.set][dir];
+      if (an.kind === 'walk' && walk[an.set]) return walk[an.set][dir][an.frame];
+      return chars[an.set][dir];
+    };
+    const PR = A13.projectiles;
+    const shots = {};
+    for (const [look, key] of [['fireball', 'blaze_fireball'], ['bullet', 'shulker_bullet'], ['beam', 'guardian_beam']]) {
+      const p = PR[key];
+      shots[look] = { frames: p.frames.map((f) => Object.assign(sprite(f, p), { h: p.height_offset })), every: M.ticks(p.frame_duration_s), p };
+    }
+    const arrows = facings(art.arrows);
+    const bolts = facings(art.bolts);
+    const poof = art.poof.frames.map((f) => sprite(f, art.poof));
+    const explosion = art.explosion.frames.map((f) => sprite(f, art.explosion));
+    const spark = art.hit_spark ? sprite(art.hit_spark.file, art.hit_spark) : null;
+    const tntS = sprite(art.tnt.tnt.file, art.tnt.tnt), tntLit = sprite(art.tnt.tnt_lit.file, art.tnt.tnt_lit);
+    const pickupS = {};
+    for (const k of ['sword', 'crossbow', 'tnt', 'ammo']) pickupS[k] = sprite(art.pickups[k].file, art.pickups[k]);
+    pickupS.apple = sprite(art.pickups.golden_apple.file, art.pickups.golden_apple);
+    for (const k of ['potion', 'dispenser']) pickupS[k] = sprite(art.pickups_a7[k].file, art.pickups_a7[k]);
+    const chestF = art.chest.frames.map((f) => sprite(f, art.chest));
+    const chestT = art.chest.frame_durations_s.map((s) => M.ticks(s));
+    const chestCycle = chestT.reduce((a, b) => a + b, 0);
+    const scorchS = sprite(art.scorch.file, art.scorch);
+    const PJ = art.potion.projectile;
+    const potionF = PJ.frames.map((f) => sprite(f, PJ));
+    const splashF = art.potion.splash.frames.map((f) => sprite(f, art.potion.splash));
+    const lingerF = art.potion.splash_lingering.frames.map((f) => sprite(f, art.potion.splash_lingering));
+    const A25 = art.heroes_a25, A26 = art.variants_a26;
+    const heroSets = {};
+    for (const id of ['steve'].concat(A25.order)) {
+      const set = { chars: {}, walk: {}, atk: {} };
+      for (const src of [A25[id], A26.heroes[id]]) {
+        if (!src) continue;
+        for (const [k, s] of Object.entries(src.characters)) set.chars[k] = facings(s);
+        for (const [k, s] of Object.entries(src.animations.walk_v2)) set.walk[k] = M.DIRS.map((d) => s.facings[d.name].map((f) => sprite(f, s)));
+        for (const [k, s] of Object.entries(src.animations.attack)) set.atk[k] = facings(s);
+      }
+      heroSets[id] = set;
+    }
+    const heroArt = (game) => A25[game.heroId] || null;
+    const heroSprite = (game) => {
+      const an = M.Anim.hero(game), dir = game.hero.facing, set = heroSets[game.heroId] || heroSets.steve;
+      if (!set.chars[an.set]) return animSprite(an, dir);
+      if (an.kind === 'attack' && set.atk[an.set]) return set.atk[an.set][dir];
+      if (an.kind === 'walk' && set.walk[an.set]) return set.walk[an.set][dir][an.frame];
+      return set.chars[an.set][dir];
+    };
+    const variantArt = (game, w) => { const v = M.Weapons.variantOf(game, w); return v ? A26[v] : null; };
+    for (const k of A26.order) pickupS[k] = sprite(A26[k].pickup.file, A26[k].pickup);
+    const tridents = facings(A26.trident.projectile);
+    const swingF = M.DIRS.map((d) => A26.mace.swing.facings[d.name].map((f) => sprite(f, A26.mace.swing)));
+    const WC = A26.windCharge;
+    const windF = WC.projectile.frames.map((f) => sprite(f, WC.projectile));
+    const gustF = WC.splash.frames.map((f) => sprite(f, WC.splash));
+    const gustL = WC.splash_lingering.frames.map((f) => sprite(f, WC.splash_lingering));
+    const dispS = sprite(art.dispenser.dispenser.file, art.dispenser.dispenser), dispF = sprite(art.dispenser.dispenser_fire.file, art.dispenser.dispenser_fire);
+    // Blocks sharing a sort line draw as one pre-rendered strip.
+    function bakeRows(list) {
+      const rows = [];
+      for (let i = 0; i < list.length;) {
+        let j = i;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        while (j < list.length && list[j].sort_y === list[i].sort_y) {
+          const b = list[j++], im = images[b.sprite];
+          x0 = Math.min(x0, b.screen.x); y0 = Math.min(y0, b.screen.y);
+          x1 = Math.max(x1, b.screen.x + im.width); y1 = Math.max(y1, b.screen.y + im.height);
+        }
+        const c = makeCanvas(x1 - x0, y1 - y0), g = c.getContext('2d');
+        for (let k = i; k < j; k++) g.drawImage(images[list[k].sprite], list[k].screen.x - x0, list[k].screen.y - y0);
+        rows.push({ img: c, x: x0, y: y0, sort: list[i].sort_y });
+        i = j;
+      }
+      return rows;
+    }
+    const scenes = {};
+    for (const id of M.Arena.IDS) {
+      const a = art.arenas[id] || art.arenas_a12[id];
+      scenes[id] = {
+        blocks: bakeRows(a.block_instances),
+        floor: images[a.floor], full: images[a.full], edge: M.Surround.overlay(art, images, id),
+      };
+    }
+    let sceneId = 'open';
+    const P = art.screens.pieces;
+    const piece = (k) => images[P[k].file];
+
+    function oval(rx, ry) {
+      const c = makeCanvas(rx * 2, ry * 2);
+      const g = c.getContext('2d');
+      g.fillStyle = 'rgba(0,0,0,0.38)';
+      for (let y = 0; y < ry * 2; y++) for (let x = 0; x < rx * 2; x++) {
+        const dx = (x + 0.5 - rx) / rx, dy = (y + 0.5 - ry) / ry;
+        if (dx * dx + dy * dy <= 1) g.fillRect(x, y, 1, 1);
+      }
+      return c;
+    }
+    const shadow = oval(9, 4);
+    const smallShadow = oval(6, 2);
+    const heroShadow = {};
+    for (const id of A25.order) heroShadow[id] = oval(A25[id].shadow.rx, A25[id].shadow.ry);
+    for (const k of ['spider', 'ravager']) mobShadow[k] = oval(A8[k].shadow.rx, A8[k].shadow.ry);
+    for (const k of biomeMobs) mobShadow[k] = oval(A13[k].shadow.rx, A13[k].shadow.ry);
+
+    // Cosmetics: drawing only. Each recolor is built once and cached.
+    const A32 = art.armor_a32, A33 = art.loadout_a33, A34 = art.pets_a34, A35 = art.cosmetics_a35;
+    const rgb = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+    const key3 = (r, g, b) => (r << 16) | (g << 8) | b;
+    const tinted = new Map();
+    const pending = new Set();
+    const decoded = new Map();
+    function fetchLazy(file) {
+      if (decoded.has(file) || pending.has(file) || !M.COSMETIC_ART || !M.COSMETIC_ART[file]) return;
+      pending.add(file);
+      const s = atob(M.COSMETIC_ART[file]), b = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+      createImageBitmap(new Blob([b], { type: 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+        .then((im) => { decoded.set(file, im); pending.delete(file); }, () => pending.delete(file));
+    }
+    const warmed = new Set();
+    function warm(hero, layer) {
+      const k = hero + '|' + layer;
+      if (warmed.has(k)) return;
+      warmed.add(k);
+      const poses = layer === 'weapon' ? A35.held.heroes[hero] : A32.heroes[hero];
+      for (const P2 of Object.values(poses || {})) for (const F of Object.values(P2.frames)) for (const f of Object.values(F[layer])) if (f) fetchLazy(f);
+    }
+    function recolor(file, tag, fn) {
+      const k = tag + '|' + file;
+      let c = tinted.get(k);
+      if (c) return c;
+      const im = decoded.get(file);
+      if (!im) { fetchLazy(file); return null; }
+      c = makeCanvas(im.width, im.height);
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(im, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+      for (let i = 0; i < px.length; i += 4) if (px[i + 3]) fn(px, i);
+      g.putImageData(d, 0, 0);
+      tinted.set(k, c);
+      return c;
+    }
+    const swaps = {};
+    function swapped(file, tag, keys, pal) {
+      const map = swaps[tag] || (swaps[tag] = new Map(keys.map((c, i) => [key3(...rgb(c)), rgb(pal[i])])));
+      return recolor(file, tag, (px, i) => { const n = map.get(key3(px[i], px[i + 1], px[i + 2])); if (n) { px[i] = n[0]; px[i + 1] = n[1]; px[i + 2] = n[2]; } });
+    }
+    const RC = A35.recolor, keep = new Set(RC.keep.map((c) => key3(...rgb(c))));
+    function skinned(file, tint, lit) {
+      const T2 = RC.tints[tint], lo = rgb(T2.dark), hi = rgb(T2.light), W = RC.luminance;
+      return recolor(file, 'skin' + tint + (lit ? 'L' : ''), (px, i) => {
+        const L = (W.r * px[i] + W.g * px[i + 1] + W.b * px[i + 2]) / 255;
+        if (L <= RC.min_luminance || keep.has(key3(px[i], px[i + 1], px[i + 2]))) return;
+        const t = Math.min(1, L * RC.gain);
+        for (let j = 0; j < 3; j++) {
+          let v = Math.round(lo[j] + (hi[j] - lo[j]) * t);
+          if (lit) v = Math.round(v + (255 - v) * RC.lit_mix);
+          px[i + j] = v;
+        }
+      });
+    }
+    // Hero frame file -> its overlays.
+    const overlays = new Map();
+    for (const [hero, poses] of Object.entries(A32.heroes)) for (const [ps, P2] of Object.entries(poses)) for (const [fr, F] of Object.entries(P2.frames)) {
+      const H2 = A35.held.heroes[hero] && A35.held.heroes[hero][ps], HF = H2 && H2.frames[fr];
+      for (const [d, file] of Object.entries(F.hero)) overlays.set(file, { armor: F.armor[d], cape: F.cape[d], weapon: HF ? HF.weapon[d] : null, w: H2 ? H2.weapon : null });
+    }
+    const wear = (file, id) => { const I = A32.items[id]; return swapped(file, 'a32' + id, A32.recolor.keys, A32.recolor[I.layer][I.palette]); };
+    const slotWeapon = (w) => M.Weapons.ORDER[A35.weapons[w].slot - 1];
+    function layers(file, look) {
+      const o = overlays.get(file), out = [];
+      if (!o || !look) return out;
+      const add = (c) => { if (c) out.push(c); };
+      if (look.armor && o.armor) add(wear(o.armor, look.armor));
+      if (look.cape && o.cape) add(wear(o.cape, look.cape));
+      const sk = o.weapon && look.skins && look.skins[slotWeapon(o.w)];
+      if (sk) { const t = A35.skins[sk].tint; add(swapped(o.weapon, 'held' + t, A35.held.keys, A35.held.palettes[t])); }
+      return out;
+    }
+    function warmSkins() {
+      if (warmed.has('skins')) return;
+      warmed.add('skins');
+      for (const R of Object.values(roles)) for (const f of R.keys()) fetchLazy(f);
+    }
+    const roles = {};
+    for (const [w, W2] of Object.entries(A35.weapons)) {
+      roles[w] = new Map();
+      for (const [r, list] of Object.entries(W2.sprites)) for (const f of list) roles[w].set(f, r);
+    }
+    const skinCache = new Map();
+    function skinImg(look, w, file) {
+      const W2 = A35.weapons[w];
+      const sk = look && W2 && look.skins[slotWeapon(w)];
+      if (!sk) return images[file];
+      const r = roles[w].get(file);
+      return r ? skinned(file, A35.skins[sk].tint, r === 'placed_lit') || images[file] : images[file];
+    }
+    function skinS(look, w, s) {
+      if (!look || !look.skins[slotWeapon(w)]) return s;
+      const k = look.skins[slotWeapon(w)] + '|' + w + '|' + s.file;
+      let c = skinCache.get(k);
+      if (!c) {
+        const img = skinImg(look, w, s.file);
+        if (img === s.img) return s;
+        c = Object.assign({}, s, { img }); skinCache.set(k, c);
+      }
+      return c;
+    }
+    const pets = {};
+    for (const id of A34.order) {
+      const P2 = A34.pets[id];
+      pets[id] = { idle: facings(P2.idle), walk: M.DIRS.map((d) => P2.walk.facings[d.name].map((f) => sprite(f, P2.walk))), every: P2.walk.frame_duration_s * E.tickHz, fly: P2.movement === 'fly', shadow: oval(P2.shadow.rx, P2.shadow.ry) };
+    }
+    const poofs = {};
+    for (const [id, P2] of Object.entries(A35.poofs)) poofs[id] = P2.frames.map((f) => sprite(f, P2));
+    const hFull = images[art.hud.heart_full], hEmpty = images[art.hud.heart_empty], hHalf = images[art.hud.heart_half];
+
+    // Crisp pixel text: rasterize once and threshold the alpha.
+    const textCache = new Map();
+    function textBitmap(str, font, size, color) {
+      const key = font + '|' + size + '|' + color + '|' + str;
+      let b = textCache.get(key);
+      if (b) return b;
+      const css = (font === 'skb' ? '700 ' : '400 ') + size + 'px "' + (font === 'ps' ? 'Press Start 2P' : 'Silkscreen') + '"';
+      const probe = makeCanvas(1, 1).getContext('2d');
+      probe.font = css;
+      const adv = Math.round(probe.measureText(str).width);
+      const w = Math.ceil(probe.measureText(str).width) + 2;
+      const h = size + 4;
+      const c = makeCanvas(w, h);
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.font = css;
+      g.textBaseline = 'alphabetic';
+      g.fillStyle = '#fff';
+      g.fillText(str, 0, size + 1);
+      let data;
+      try { data = g.getImageData(0, 0, w, h); } catch (e) { data = null; }
+      let top = h, bottom = -1, right = -1, left = w;
+      if (data) {
+        const px = data.data;
+        const r = parseInt(color.slice(1, 3), 16), gg = parseInt(color.slice(3, 5), 16), bl = parseInt(color.slice(5, 7), 16);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          if (px[i + 3] >= 128) {
+            px[i] = r; px[i + 1] = gg; px[i + 2] = bl; px[i + 3] = 255;
+            if (y < top) top = y; if (y > bottom) bottom = y; if (x > right) right = x; if (x < left) left = x;
+          } else px[i + 3] = 0;
+        }
+        g.putImageData(data, 0, 0);
+      } else {
+        g.clearRect(0, 0, w, h); g.fillStyle = color; g.fillText(str, 0, size + 1);
+        top = 1; bottom = size; right = w - 3;
+      }
+      b = { c, top, left: left === w ? 0 : left, adv, h: Math.max(1, bottom - top + 1), w: right + 1 };
+      if (textCache.size > 800) textCache.clear();
+      textCache.set(key, b);
+      return b;
+    }
+    function text(str, x, y, font, size, color, align) {
+      const b = textBitmap(str, font, size, color);
+      let dx = x;
+      if (align === 'center') dx = Math.round(x - b.w / 2);
+      else if (align === 'right') dx = x - b.w;
+      g2.drawImage(b.c, Math.round(dx), Math.round(y - b.top));
+      return b;
+    }
+
+
+    // Text placed by the art manifest's glyph box (1 px padding around the glyphs).
+    function glyph(str, x, y, t) {
+      const font = t.font.includes('PressStart') ? 'ps' : 'skb';
+      const b = textBitmap(str, font, t.size, t.color);
+      const left = t.align === 'center' ? x - Math.floor((b.adv + 2) / 2) : t.align === 'right' ? x - (b.adv + 2) : x;
+      const px = Math.round(left + 1), py = Math.round(y + 1 - b.top);
+      if (t.outline) {
+        const o = textBitmap(str, font, t.size, t.outline);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) g2.drawImage(o.c, px + dx, py + dy);
+      }
+      g2.drawImage(b.c, px, py);
+    }
+    function outlined(str, x, y, font, size, color, align) {
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) text(str, x + dx, y + dy, font, size, INK, align);
+      return text(str, x, y, font, size, color, align);
+    }
+    function nine(img, x, y, w, h, s = 2) {
+      const iw = img.width, ih = img.height;
+      const xs = [[0, s, x, s], [s, iw - 2 * s, x + s, w - 2 * s], [iw - s, s, x + w - s, s]];
+      const ys = [[0, s, y, s], [s, ih - 2 * s, y + s, h - 2 * s], [ih - s, s, y + h - s, s]];
+      for (const [sx, sw, dx, dw] of xs) for (const [sy, sh, dy, dh] of ys) if (dw > 0 && dh > 0) g2.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
+    function panel(x0, y0, x1, y1, fill, edge) {
+      const w = x1 - x0 + 1, h = y1 - y0 + 1;
+      if (!fill) { nine(piece('panel_9slice'), x0, y0, w, h); return; }
+      g2.fillStyle = '#0a080c'; g2.fillRect(x0, y0, w, h);
+      g2.fillStyle = edge || EDGE; g2.fillRect(x0 + 1, y0 + 1, w - 2, h - 2);
+      g2.fillStyle = fill; g2.fillRect(x0 + 2, y0 + 2, w - 4, h - 4);
+    }
+
+    function drawSprite(s, wx, wy) {
+      const p = M.project(wx, wy, s.h);
+      ctx.drawImage(s.img, Math.round(p.x - s.ax), Math.round(p.y - s.ay));
+    }
+    function drawShadow(img, wx, wy) {
+      const p = M.project(wx, wy, 0);
+      ctx.drawImage(img, Math.round(p.x + 2 - img.width / 2), Math.round(p.y + 1 - img.height / 2));
+    }
+    const A22 = art.elites_a22, A23 = art.pearl_a23;
+    const stamp = (file, an, x, y) => ctx.drawImage(images[file], Math.round(x - an.x), Math.round(y - an.y));
+    function drawActor(a) {
+      if (a.elite) {
+        const R = A22.glow[a.elite.ring], p = M.project(a.x, a.y, 0);
+        stamp(R.frames[Math.floor(a.elite.t / R.frame_duration_s) % R.frames.length], R.anchor, p.x, p.y);
+      }
+      if (a.draw) a.draw(); else drawSprite(a.s, a.x, a.y);
+      if (a.layers && a.layers.length) {
+        const p = M.project(a.x, a.y, a.s.h), x = Math.round(p.x - a.s.ax), y = Math.round(p.y - a.s.ay);
+        for (const l of a.layers) ctx.drawImage(l, x, y);
+      }
+      if (a.fx) drawStatus(a);
+      if (a.elite) {
+        const T2 = A22.traits[a.elite.trait], p = M.project(a.x, a.y, 0), o = a.elite.mark;
+        stamp(T2.file, T2.anchor, p.x + o.x, p.y + o.y);
+      }
+    }
+    const A20 = art.status_a20;
+    const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    function drawStatus(a) {
+      const p = M.project(a.x, a.y, 0), s = a.fx.s;
+      const hw = clampN(s.img.width * 0.25, 6, 22), bh = clampN(s.ay * 0.8, 14, 56);
+      for (const q of a.fx.list) {
+        const F = A20.effects[q.kind], em = F.emit, o = em.offsets[q.slot % em.offsets.length];
+        const t = q.age / E.tickHz, life = q.life / E.tickHz, endAt = life * (1 - F.end_fraction);
+        let f = F.end_frame;
+        if (t < endAt) f = F.loop ? (Math.floor(t / F.frame_duration_s) + q.seed) % F.end_frame : Math.min(F.end_frame - 1, Math.floor(t / endAt * F.end_frame));
+        const x = o.x * (hw + 2) + q.jx + em.velocity.x * t + em.sway.amplitude * Math.sin(2 * Math.PI * em.sway.hz * t + q.seed);
+        const y = -o.y * bh + q.jy + em.velocity.y * t;
+        ctx.drawImage(images[F.frames[f]], Math.round(p.x + x - F.anchor.x), Math.round(p.y + y - F.anchor.y));
+      }
+    }
+    function drawBeam(p, f) {
+      const B = shots.beam.p, a = M.project(p.x0, p.y0, B.height_offset), b = M.project(p.x, p.y, B.height_offset);
+      const L = Math.hypot(b.x - a.x, b.y - a.y), tw = B.frame_size.w, th = B.frame_size.h;
+      ctx.save();
+      ctx.translate(Math.round(a.x), Math.round(a.y));
+      ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
+      for (let s = 0; s < L; s += tw) {
+        const w = Math.min(tw, Math.ceil(L - s));
+        ctx.drawImage(f.img, 0, 0, w, th, s, -B.anchor.y, w, th);
+      }
+      ctx.restore();
+      const end = images[B.end.file];
+      for (const q of [a, b]) ctx.drawImage(end, Math.round(q.x - B.end.anchor.x), Math.round(q.y - B.end.anchor.y));
+    }
+    const A28 = art.hazards_a28, A29 = art.boss_attacks_a29;
+    const skulls = facings(A29.wither.skull);
+    const impactF = A29.wither.impact.frames.map((f) => sprite(f, A29.wither.impact));
+    const moteF = A29.enderDragon.mote.frames.map((f) => sprite(f, A29.enderDragon.mote));
+    const chargeF = A29.elderGuardian.charge.frames.map((f) => sprite(f, A29.elderGuardian.charge));
+    const loop = (S, t) => images[S.frames[Math.floor(t / S.frame_duration_s) % S.frames.length]];
+    function strip(S, img, L) {
+      const tw = S.frame_size.w, th = S.frame_size.h;
+      for (let s = 0; s < L; s += tw) {
+        const w = Math.min(tw, Math.ceil(L - s));
+        ctx.drawImage(img, 0, 0, w, th, s, -S.anchor.y, w, th);
+      }
+    }
+    function drawLine(S, x0, y0, x1, y1, t) {
+      const a = M.project(x0, y0, S.height_offset), b = M.project(x1, y1, S.height_offset);
+      ctx.save();
+      ctx.translate(Math.round(a.x), Math.round(a.y));
+      ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
+      strip(S, loop(S, t), Math.hypot(b.x - a.x, b.y - a.y));
+      ctx.restore();
+      if (S.end) stamp(S.end.file, S.end.anchor, b.x, b.y);
+      if (S.start_cap) { stamp(S.start_cap.file, S.start_cap.anchor, a.x, a.y); stamp(S.end_cap.file, S.end_cap.anchor, b.x, b.y); }
+    }
+    function drawFloorStrip(S, p, t) {
+      if (p.len <= 0) return;
+      ctx.save();
+      ctx.transform(1, 0, 0, E.projY, 0, E.projTop);
+      ctx.translate(p.x0, p.y0);
+      ctx.rotate(Math.atan2(p.uy, p.ux));
+      strip(S, loop(S, t), p.len);
+      if (S.end) ctx.drawImage(images[S.end.file], Math.round(p.len - S.end.anchor.x), -S.end.anchor.y);
+      ctx.restore();
+    }
+    function drawHazards(game) {
+      const t = game.tick / E.tickHz, D = A29.enderDragon;
+      for (const c of game.hazards.cells) {
+        const T2 = A28.types[c.type], F = T2.variants[c.variant].frames;
+        const f = F.length > 1 ? Math.floor(t / T2.frame_duration_s + c.phase) % F.length : 0;
+        ctx.drawImage(images[F[f]], c.cx * 16, E.projTop + c.cy * 12);
+      }
+      for (const m of game.mobs) {
+        if (!m.pattern || m.kind !== 'ender_dragon') continue;
+        if (m.mode === 'windup') {
+          const p = m.pattern;
+          drawFloorStrip(D.lane, Object.assign({}, p, { len: M.Hazards.clip(game, p.x0, p.y0, p.ux, p.uy, D.lane.max_length_u) }), t);
+        } else if (m.mode === 'charge') drawFloorStrip(D.trail, M.Hazards.trailOf(m), t);
+      }
+      for (const e of game.effects) if (e.kind === 'dragonTrail') {
+        ctx.globalAlpha = Math.max(0, 1 - e.age / e.life);
+        drawFloorStrip(D.trail, e, t);
+        ctx.globalAlpha = 1;
+      }
+    }
+    function drawScene(actors, withEdge, id = 'open', scorches, game) {
+      const { floor, blocks, edge } = scenes[id];
+      ctx.drawImage(floor, 0, 0);
+      if (withEdge) ctx.drawImage(edge.img, edge.x, edge.y);
+      if (game && game.hazards) drawHazards(game);
+      if (scorches) {
+        for (const s of scorches) { ctx.globalAlpha = Math.max(0, 1 - s.age / s.life); drawSprite(scorchS, s.x, s.y); }
+        ctx.globalAlpha = 1;
+      }
+      for (const a of actors) if (a.shadow) drawShadow(a.shadow, a.x, a.y);
+      actors.sort((p, q) => p.y - q.y || p.order - q.order);
+      let i = 0;
+      for (const b of blocks) {
+        while (i < actors.length && actors[i].y < b.sort) drawActor(actors[i++]);
+        ctx.drawImage(b.img, b.x, b.y);
+      }
+      while (i < actors.length) drawActor(actors[i++]);
+    }
+
+    function buildBackdrop() {
+      backdrop = makeCanvas(layout.viewW, layout.viewH);
+      const b = backdrop.getContext('2d');
+      b.imageSmoothingEnabled = false;
+      const edge = scenes[sceneId].edge;
+      M.Surround.draw(b, art, images, layout, sceneId);
+      b.drawImage(edge.img, layout.arenaX + edge.x, layout.arenaY + edge.y);
+    }
+    function resize(l) {
+      layout = l;
+      view = makeCanvas(l.viewW, l.viewH);
+      vctx = view.getContext('2d');
+      vctx.imageSmoothingEnabled = false;
+      buildBackdrop();
+    }
+
+    function drawGame(game) {
+      const actors = [];
+      const h = game.hero;
+      const blinkOff = h.protection > 0 && !(game.variety && game.variety.pearl && game.variety.pearl.guard) && game.state === 'playing' && Math.floor(h.protection / 5) % 2 === 1;
+      let fx = null;
+      const SV = game.variety || game.hazards;
+      if (SV && SV.particles.length) {
+        fx = new Map();
+        for (const q of SV.particles) { const l = fx.get(q.actor); if (l) l.push(q); else fx.set(q.actor, [q]); }
+      }
+      const withFx = (a, who) => { const l = fx && fx.get(who); if (l) { fx.delete(who); a.fx = { s: a.s, list: l }; } return a; };
+      const hs1 = heroSprite(game), look = game.look || null;
+      if (look) {
+        if (look.armor) warm(game.heroId, 'armor');
+        if (look.cape) warm(game.heroId, 'cape');
+        if (Object.keys(look.skins).length) { warm(game.heroId, 'weapon'); warmSkins(); }
+      }
+      if (!blinkOff) actors.push(withFx({ s: hs1, layers: look ? layers(hs1.file, look) : null, x: h.x, y: h.y, shadow: heroShadow[game.heroId] || shadow, order: 1 }, h));
+      else if (fx && fx.has(h)) { actors.push({ draw: () => {}, fx: { s: hs1, list: fx.get(h) }, x: h.x, y: h.y, order: 1 }); fx.delete(h); }
+      if (look && look.pet) {
+        const q = look.pet, P2 = pets[q.id], W2 = P2.walk[q.facing];
+        const s = P2.fly ? W2[Math.floor(game.tick / P2.every) % W2.length] : q.moving ? W2[Math.floor(q.walk / P2.every) % W2.length] : P2.idle[q.facing];
+        actors.push({ s, x: q.x, y: q.y, shadow: P2.shadow, order: 0 });
+      }
+      const tf = M.ticks(M.TUNING.tnt.flash);
+      for (const m of game.mobs) {
+        const a = withFx({ s: animSprite(M.Anim.mob(m), m.facing), x: m.x, y: m.y, shadow: mobShadow[m.kind] || shadow, order: 0 }, m);
+        if (m.elite) {
+          const info = A22.mobs[m.kind];
+          a.elite = { trait: m.elite, t: game.tick / E.tickHz, ring: info ? info.ring : A22.fallback.ring, mark: info ? info.mark_offset : { x: 0, y: -a.s.ay - 3 } };
+        }
+        actors.push(a);
+        if (m.pattern && m.kind === 'elder_guardian' && m.mode === 'windup') {
+          const p = m.pattern, prog = 1 - m.windup / p.total, G = A29.elderGuardian;
+          const len = M.Hazards.clip(game, p.x0, p.y0, p.ux, p.uy, G.aim_line.max_length_u), x1 = p.x0 + p.ux * len, y1 = p.y0 + p.uy * len;
+          actors.push({ draw: () => drawLine(G.aim_line, p.x0, p.y0, x1, y1, game.tick / E.tickHz), x: m.x, y: Math.max(p.y0, y1) + 0.5, order: 2 });
+          actors.push({ s: chargeF[Math.min(4, Math.floor(prog * 5))], x: m.x, y: m.y + 0.01, order: 1 });
+        }
+      }
+      if (game.hazards) {
+        const B = A29.elderGuardian.beam;
+        for (const b of game.hazards.beams) actors.push({ draw: () => {
+          ctx.globalAlpha = Math.min(1, (b.life - b.age) / M.ticks(0.1));
+          drawLine(B, b.x0, b.y0, b.x1, b.y1, b.age / E.tickHz);
+          ctx.globalAlpha = 1;
+        }, x: b.x1, y: Math.max(b.y0, b.y1) + 0.5, order: 2 });
+        for (const o of game.hazards.motes) actors.push({ s: moteF[Math.min(moteF.length - 1, Math.floor(o.age / o.life * moteF.length))], x: o.x, y: o.y, order: 3 });
+      }
+      if (fx) for (const [m, l] of fx) actors.push({ draw: () => {}, fx: { s: animSprite(M.Anim.mob(m), m.facing), list: l }, x: m.x, y: m.y, order: 0 });
+      for (const t of game.tnt) {
+        const on = t.lit && Math.floor(t.litAge / tf) % 2 === 0;
+        const ts = on ? tntLit : tntS;
+        actors.push({ s: t.fixed ? ts : skinS(look, 'tnt', ts), x: t.x, y: t.y, order: -1 });
+      }
+      for (const d of game.dispensers) actors.push({ s: skinS(look, 'dispenser', d.flash > 0 ? dispF : dispS), x: d.x, y: d.y, order: -1 });
+      for (const p of game.potions) {
+        const t = p.age / p.life;
+        const F = p.knockback ? windF : potionF;
+        const f = skinS(look, p.knockback ? 'windCharge' : 'potion', F[Math.floor(p.age / E.tickHz / PJ.frame_duration_s) % F.length]);
+        actors.push({ s: Object.assign({}, f, { h: 12 * (1 - t) + 24 * 4 * t * (1 - t) }), x: p.x, y: p.y, shadow: smallShadow, order: 2 });
+      }
+      for (const p of game.pickups) {
+        if (M.Pickups.blinking(p) && Math.floor(p.age / 8) % 2 === 1) continue;
+        const wk = p.kind === 'weapon' ? (M.Weapons.variantOf(game, p.weapon) || p.weapon) : null;
+        const s = p.kind === 'chest' ? chestF[p.age % chestCycle < chestT[0] ? 0 : 1] : wk ? skinS(look, wk, pickupS[wk]) : pickupS[p.kind];
+        actors.push({ s, x: p.x, y: p.y, order: -1 });
+      }
+      for (const p of game.projectiles) {
+        if (p.kind === 'skull') { actors.push({ s: skulls[p.dir], x: p.x, y: p.y, order: 2 }); continue; }
+        const sh = p.look && shots[p.look];
+        if (sh) {
+          const f = sh.frames[Math.floor(game.tick / sh.every) % sh.frames.length];
+          if (p.look === 'beam') actors.push({ draw: () => drawBeam(p, f), x: p.x, y: Math.max(p.y, p.y0) + 0.5, order: 2 });
+          else actors.push({ s: f, x: p.x, y: p.y, order: 2 });
+          continue;
+        }
+        const ps = (p.kind === 'bolt' ? bolts : p.kind === 'trident' ? tridents : arrows)[p.dir];
+        const pw = p.owner === 'hero' ? (p.kind === 'trident' ? 'trident' : p.weapon) : null;
+        actors.push({ s: pw && roles[pw] ? skinS(look, pw, ps) : ps, x: p.x, y: p.y, order: 2 });
+      }
+      for (const e of game.effects) {
+        if (e.kind === 'pearlDepart' || e.kind === 'pearlArrive') {
+          const B = A23.teleport[e.kind === 'pearlDepart' ? 'depart' : 'arrive'];
+          const f = Math.min(B.frames.length - 1, Math.floor(e.age / e.life * B.frames.length));
+          actors.push({ draw: () => { const p = M.project(e.x, e.y, 0); stamp(B.frames[f], B.anchor, p.x, p.y); }, x: e.x, y: e.y, order: 3 });
+          continue;
+        }
+        if (e.kind === 'dragonTrail') continue;
+        if (e.kind === 'skullImpact') { actors.push({ s: impactF[Math.min(impactF.length - 1, Math.floor(e.age / e.life * impactF.length))], x: e.x, y: e.y, order: 3 }); continue; }
+        if (e.kind === 'spark') { if (spark) actors.push({ s: spark, x: e.x, y: e.y + 0.5, order: 4 }); continue; }
+        if (e.kind === 'maceSwing') {
+          const F = swingF[e.dir];
+          actors.push({ s: skinS(look, 'mace', F[Math.min(F.length - 1, Math.floor(e.age / e.life * F.length))]), x: h.x, y: h.y, order: 3 });
+          continue;
+        }
+        const frames = e.wind ? (e.radius > WC.splash.radius_u ? gustL : gustF) : e.kind === 'explosion' ? explosion : e.kind === 'splash' ? (e.radius > art.potion.splash.radius_u ? lingerF : splashF) : e.mob && look && look.poof ? poofs[look.poof] : poof;
+        const f = Math.min(frames.length - 1, Math.floor(e.age / e.life * frames.length));
+        actors.push({ s: e.kind === 'splash' ? skinS(look, e.wind ? 'windCharge' : 'potion', frames[f]) : frames[f], x: e.x, y: e.y, shadow: e.kind === 'poof' ? smallShadow : null, order: 3 });
+      }
+      drawScene(actors, true, game.arenaId, game.scorches, game);
+    }
+
+    const ammoText = (game) => { const a = game.inventory[game.hero.weapon].ammo; return a === Infinity ? '∞' : String(a); };
+    const infCache = {};
+    function infinity(color) {
+      if (infCache[color]) return infCache[color];
+      const G = M.Hud.INFINITY, c = makeCanvas(G[0].length, G.length), g = c.getContext('2d');
+      g.fillStyle = color;
+      G.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '#') g.fillRect(x, y, 1, 1); });
+      return (infCache[color] = { c, left: 0, top: 0, w: c.width, h: c.height });
+    }
+    const tagCache = new Map();
+    function tagBitmap(str, fill) {
+      const key = str + '|' + fill;
+      let c = tagCache.get(key);
+      if (c) return c;
+      const T = M.Hud.TAG;
+      const b = str === '∞' ? infinity(T.text) : textBitmap(str, 'skb', 8, T.text);
+      const gw = b.w - b.left, gh = Math.max(b.h, T.glyph), size = M.Hud.tagSize(gw, gh), iw = size.w - 2;
+      const inner = makeCanvas(size.w, size.h), g = inner.getContext('2d');
+      g.drawImage(b.c, b.left, b.top, gw, b.h, 1 + Math.floor((iw - gw) / 2), 1, gw, b.h);
+      const bx = 1 + Math.floor((iw - T.bar) / 2), by = 1 + gh + 2;
+      g.fillStyle = T.empty; g.fillRect(bx, by, T.bar, 1);
+      if (fill > 0) { g.fillStyle = T.fill; g.fillRect(bx, by, fill, 1); }
+      const ink = makeCanvas(size.w, size.h), k = ink.getContext('2d');
+      k.drawImage(inner, 0, 0);
+      k.globalCompositeOperation = 'source-in';
+      k.fillStyle = T.ink; k.fillRect(0, 0, size.w, size.h);
+      c = makeCanvas(size.w, size.h);
+      const o = c.getContext('2d');
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) o.drawImage(ink, dx, dy);
+      o.drawImage(inner, 0, 0);
+      if (tagCache.size > 400) tagCache.clear();
+      tagCache.set(key, c);
+      return c;
+    }
+
+    const HE = art.hud_edge;
+    const hudOrder = ['hero_tag', ...HE.order.filter((n) => n !== 'hero_tag')];
+    const H9 = art.hud_a9.pieces;
+    const layer = makeCanvas(256, 64), lctx = layer.getContext('2d');
+    lctx.imageSmoothingEnabled = false;
+    // Draw a panel into a scratch layer so a faded panel fades as one piece.
+    function faded(rect, heroBox, paint) {
+      const a = M.Hud.panelAlpha(rect, heroBox);
+      if (a === 1) { paint(rect.x, rect.y); return; }
+      const prev = g2;
+      lctx.clearRect(0, 0, layer.width, layer.height);
+      g2 = lctx; paint(0, 0); g2 = prev;
+      g2.globalAlpha = a;
+      g2.drawImage(layer, 0, 0, rect.w, rect.h, rect.x, rect.y, rect.w, rect.h);
+      g2.globalAlpha = 1;
+    }
+    function drawHotbar(game, x, y) {
+      const p = H9.hotbar;
+      g2.drawImage(images[p.file], x, y);
+      for (const s of p.slots) {
+        const st = M.Hud.slotState(game, s.weapon), ss = p.slot_states[st];
+        g2.drawImage(images[ss.file], x + s.x, y + s.y);
+        const va = variantArt(game, s.weapon), ic = va ? va.hotbar_icon : s.icon;
+        g2.drawImage(st === 'locked' ? images[ic.locked_file] : skinImg(game.look, M.Weapons.variantOf(game, s.weapon) || s.weapon, ic.file), x + ic.x, y + ic.y);
+        glyph(s.key.text, x + s.key.x, y + s.key.y, Object.assign({}, s.key, { color: ss.key_color }));
+      }
+    }
+    function drawBoss(b, x, y) {
+      const p = H9.boss_bar, hb = p.health_bar;
+      g2.drawImage(images[p.file], x, y);
+      for (const t of p.text) glyph(M.Hud.bossName(b), x + t.x, y + t.y, t);
+      const fill = Math.round(hb.w * Math.max(0, b.hp) / b.maxHp);
+      if (fill > 0) g2.drawImage(images[hb.fill], 0, 0, fill, hb.h, x + hb.x, y + hb.y, fill, hb.h);
+    }
+    function drawHud(game) {
+      const VW = layout.viewW, VH = layout.viewH;
+      const h = game.hero;
+      const hp = M.project(h.x, h.y, 0);
+      const hero = { x: Math.round(layout.arenaX + hp.x), y: Math.round(layout.arenaY + hp.y) };
+      const label = String(game.wave.number || game.wave.start).padStart(2, '0');
+      const mult = 'x' + game.score.multiplier;
+      const w = h.weapon;
+      const values = {
+        wave: { label: 'WAVE', value: label },
+        score: { value: String(game.score.points).padStart(10, '0') },
+        multiplier: { value: mult },
+        hearts: { label: 'HP' },
+        weapon: { name: M.Weapons.of(game, w).name.toUpperCase(), ammo: 'AMMO ' + ammoText(game) },
+        hero_tag: { ammo: ammoText(game) },
+      };
+      const hs0 = heroSprite(game), own = heroArt(game);
+      // The hero's body, not the padded sprite frame.
+      const heroBox = own ? { x: hero.x + own.body_box.x, y: hero.y + own.body_box.y - hs0.h, w: own.body_box.w, h: own.body_box.h } : { x: hero.x - 8, y: hero.y - 24 - hs0.h, w: 16, h: 26 };
+      const fb = game.features.hudFeedback;
+      if (fb) {
+        for (const k of game.killScores) {
+          const q = M.project(k.x, k.y, 0), t = k.age / k.life;
+          g2.globalAlpha = t > 0.6 ? Math.max(0, (1 - t) / 0.4) : 1;
+          outlined('+' + k.points, layout.arenaX + q.x, layout.arenaY + q.y - 30 - Math.round(14 * t), 'skb', 8, GOLD, 'center');
+          g2.globalAlpha = 1;
+        }
+      }
+      const nt = fb ? M.Hud.nextText(game) : null;
+      const next = nt ? { x: 6, y: M.Hud.BAND + 2, w: textBitmap(nt, 'skb', 8, CREAM).w + 10, h: 13 } : null;
+      const hq = M.Surround.place(H9.hotbar, VW, VH);
+      const rectOf = (p) => { const q = M.Surround.place(p, VW, VH); return { x: q.x, y: q.y, w: p.frame_size.w, h: p.frame_size.h }; };
+      const bottom = [rectOf(HE.pieces.weapon)];
+      const pearl = game.variety && game.variety.pearl;
+      const pearlRect = pearl ? rectOf(A23.hud) : null;
+      if (pearlRect) bottom.push(pearlRect);
+      if (fb) {
+        bottom.push({ x: hq.x, y: hq.y, w: H9.hotbar.frame_size.w, h: H9.hotbar.frame_size.h });
+        if (M.Hud.boss(game)) bottom.push(rectOf(H9.boss_bar));
+      }
+      for (const name of hudOrder) {
+        const p = HE.pieces[name];
+        if (name === 'hero_tag' && game.state !== 'playing') continue;
+        let { x, y } = M.Surround.place(p, VW, VH, hero);
+        let grow = 0;
+        if (name === 'wave') grow = Math.max(0, label.length - 2) * 8;
+        if (name === 'multiplier') {
+          grow = Math.max(0, mult.length - 5) * 8;
+          const hx = M.Surround.place(HE.pieces.hearts, VW, VH).x;
+          x = Math.min(x, hx - 4 - p.frame_size.w - grow);
+        }
+        if (name === 'hero_tag') {
+          const fill = Math.round(M.Hud.TAG.bar * Math.max(0, h.hp) / h.maxHp);
+          const tag = tagBitmap(values.hero_tag.ammo, fill);
+          ({ x, y } = M.Hud.tagPosition(hero.x, hero.y, tag.width, tag.height, next, bottom, own && own.hero_tag));
+          g2.drawImage(tag, x, y);
+          continue;
+        }
+        if (name === 'weapon') {
+          const r = { x, y, w: p.frame_size.w, h: p.frame_size.h };
+          faded(r, heroBox, (px, py) => drawPiece(name, p, px, py, 0));
+          continue;
+        }
+        if (name === 'multiplier' && fb) g2.globalAlpha = M.Hud.drainAlpha(game.score);
+        drawPiece(name, p, x, y, grow);
+        g2.globalAlpha = 1;
+      }
+      if (pearlRect) {
+        const H = A23.hud, ic = H.icon, full = M.ticks(M.TUNING.progression.pearl.cooldown);
+        const progress = Math.max(0, Math.min(1, 1 - pearl.cooldown / full)), rows = Math.round(ic.h * progress);
+        faded(pearlRect, heroBox, (px, py) => {
+          g2.drawImage(images[progress >= 1 ? H.ready_file : H.file], px, py);
+          g2.drawImage(images[ic.empty], px + ic.x, py + ic.y);
+          if (rows > 0) g2.drawImage(images[ic.filled], 0, ic.h - rows, ic.w, rows, px + ic.x, py + ic.y + ic.h - rows, ic.w, rows);
+        });
+      }
+      if (next) {
+        panel(next.x, next.y, next.x + next.w - 1, next.y + next.h - 1, '#16121c');
+        text(nt, next.x + 5, next.y + 3, 'skb', 8, CREAM);
+      }
+      if (fb) {
+        const hb = H9.hotbar, hp9 = M.Surround.place(hb, VW, VH);
+        faded({ x: hp9.x, y: hp9.y, w: hb.frame_size.w, h: hb.frame_size.h }, heroBox, (px, py) => drawHotbar(game, px, py));
+        const b = M.Hud.boss(game);
+        if (b) {
+          const bb = H9.boss_bar, bp = M.Surround.place(bb, VW, VH);
+          faded({ x: bp.x, y: bp.y, w: bb.frame_size.w, h: bb.frame_size.h }, heroBox, (px, py) => drawBoss(b, px, py));
+        }
+      }
+      function drawPiece(name, p, x, y, grow) {
+        if (p.tile === 'x') {
+          const img = images[p.file];
+          for (let xx = 0; xx < VW; xx += img.width) g2.drawImage(img, xx, y);
+          return;
+        }
+        if (p.file) {
+          const img = images[p.file];
+          if (grow) nine(img, x, y, img.width + grow, img.height, name === 'hero_tag' ? 1 : 2);
+          else g2.drawImage(img, x, y);
+        }
+        const mid = name === 'multiplier' || name === 'hero_tag' ? Math.floor(grow / 2) : 0;
+        for (const t of p.text || []) {
+          const v = values[name][t.id];
+          if (v.endsWith('∞')) {
+            const pre = v.slice(0, -1), pb = textBitmap(pre, 'skb', t.size, t.color);
+            glyph(pre, x + t.x, y + t.y, t);
+            g2.drawImage(infinity(t.color).c, x + t.x + 1 + pb.adv, y + t.y + 1);
+            continue;
+          }
+          glyph(v, x + t.x + mid, y + t.y, t);
+        }
+        if (p.hearts) {
+          const hs = p.hearts, row = M.Hud.hearts(h.maxHp, p);
+          for (let k = 0; k < row.count; k++) {
+            const v = h.hp - k * 2;
+            g2.drawImage(v >= 2 ? hFull : v === 1 ? hHalf : hEmpty, x + hs.x + k * row.spacing, y + hs.y);
+          }
+        }
+        if (p.icons) {
+          const va = variantArt(game, w), ic = va ? va.weapon_icon : p.icons[w] || art.weapon_icons_a7[w];
+          g2.drawImage(skinImg(game.look, M.Weapons.variantOf(game, w) || w, ic.file), x + ic.x, y + ic.y);
+        }
+        if (p.health_bar) {
+          const hb = p.health_bar;
+          const bx = x + hb.x + mid, by = y + hb.y;
+          if (grow) {
+            g2.fillStyle = INK; g2.fillRect(x, by, p.frame_size.w + grow, hb.h);
+            g2.fillStyle = hb.empty_color; g2.fillRect(bx, by, hb.w, hb.h);
+          }
+          const fill = Math.round(hb.w * Math.max(0, h.hp) / h.maxHp);
+          if (fill > 0) g2.drawImage(images[hb.fill], 0, 0, fill, hb.h, bx, by, fill, hb.h);
+        }
+      }
+
+      const cx = Math.floor(VW / 2);
+      const msg = game.state === 'playing' ? game.notices[0] : null;
+      if (msg) {
+        const b = textBitmap(msg, 'ps', 8, GOLD);
+        const half = Math.ceil(b.w / 2) + 8;
+        panel(cx - half, 60, cx + half, 76);
+        text(msg, cx, 64, 'ps', 8, GOLD, 'center');
+      }
+    }
+
+    function dim(opacity = P.dim_overlay.opacity) {
+      g2.globalAlpha = opacity;
+      g2.drawImage(piece('dim_overlay'), 0, 0, layout.viewW, layout.viewH);
+      g2.globalAlpha = 1;
+    }
+    function menu(app, cx) {
+      const top = M.UI.menuTop(app.screen, layout, app);
+      const grid = app.screen === 'gameover' && app.runEnd ? M.UI.gameOverLayout(app, layout).rects : null;
+      app.items().forEach((it, i) => {
+        const st = art.screens.menu_states[i === app.sel ? 'selected' : 'normal'];
+        const { x, y: yy, w } = grid ? grid[i] : M.UI.menuRect(layout, i, top);
+        if (grid) {
+          const A = art.progression_a15, ns = A.victory.menu_states_narrow[i === app.sel ? 'selected' : 'normal'];
+          g2.drawImage(images[A.pieces[ns.piece].file], x, yy);
+        } else nine(piece(st.piece), x, yy, w, 24, 3);
+        const font = it.label.length > 16 ? 'skb' : 'ps';
+        const b = textBitmap(it.label, font, 8, st.color);
+        text(it.label, grid ? x + w / 2 : cx, yy + Math.floor((24 - b.h) / 2), font, 8, st.color, 'center');
+      });
+    }
+    const CONTROLS = M.UI.CONTROLS;
+
+    function drawArenaSelect(app) {
+      const AS = M.UI.arenaSelect(art, app), ox = layout.arenaX, oy = layout.arenaY;
+      const CR = AS.curses && AS.layout.elements.some((e) => e.type === 'curse_toggle') ? M.UI.curseRow(app) : null;
+      const img = (k) => images[AS.pieces[k].file];
+      const label = (t, s, color) => glyph(s, ox + t.x, oy + t.y, color ? Object.assign({}, t, { color }) : t);
+      for (const e of AS.layout.elements) {
+        if (e.type === 'image') g2.drawImage(img(e.piece), ox + e.x, oy + e.y);
+        else if (CR && e.id === 'curse_count') label(e, CR.count, CR.countColor);
+        else if (CR && e.id === 'curse_effect') label(e, CR.effect, CR.effectColor);
+        else if (CR && e.type === 'curse_bonus') {
+          g2.drawImage(img(e.icon.piece), ox + e.icon.x, oy + e.icon.y);
+          label(e.value, CR.bonus, CR.bonusColor);
+        } else if (CR && e.type === 'curse_toggle') {
+          const T2 = CR.toggles[e.curse], st = AS.curses.states[T2.state];
+          g2.drawImage(img(st.piece), ox + e.x, oy + e.y);
+          g2.drawImage(img(AS.curses.items[e.curse][st.icon]), ox + e.icon.x, oy + e.icon.y);
+          label(e.label, T2.name, st.color);
+        } else if (e.type === 'text') label(e, e.text);
+        else if (e.type === 'arena_card') {
+          const chosen = e.arena === app.choice.arena;
+          const lock = e.locked && app.isOpen && !app.isOpen(e.arena) ? e.locked : null;
+          const st = AS.card_states[lock ? (chosen ? 'locked_focused' : 'locked') : (chosen ? 'selected' : 'normal')];
+          g2.drawImage(img(st.piece), ox + e.x, oy + e.y);
+          const th = lock ? lock.thumbnail : e.thumbnail;
+          g2.drawImage(images[th.file], ox + th.x, oy + th.y);
+          label(e.name, e.name.text, st.color);
+          if (lock) {
+            g2.drawImage(img(lock.lock.piece), ox + lock.lock.x, oy + lock.lock.y);
+            g2.drawImage(img(lock.requirement_box.piece), ox + lock.requirement_box.x, oy + lock.requirement_box.y);
+            const PA = M.TUNING.progression.path;
+            for (const r of lock.requirement) label(r, fillIn(r.text, { path_nether_wave: PA.nether.wave, path_end_wave: PA.end.wave }));
+            label(lock.status, lock.status.text, st.best_color);
+          } else label(e.best, e.best.text.replace(/\{best_\w+\}/, String(app.bestFor(e.arena, app.choice.difficulty))), st.best_color);
+          if (e.medal) {
+            const rank = !lock && app.medalFor ? app.medalFor(e.arena, app.choice.difficulty) : 0;
+            g2.drawImage(img(e.medal.socket.piece), ox + e.medal.socket.x, oy + e.medal.socket.y);
+            g2.drawImage(img(AS.medal_states[rank > 0 ? M.Progression.MEDALS[rank - 1] : 'none']), ox + e.medal.x, oy + e.medal.y);
+          }
+          if (app.hover ? app.hover === 'arena:' + e.arena : app.sel === 0 && e.arena === app.choice.arena) {
+            g2.fillStyle = GOLD;
+            g2.fillRect(ox + e.x - 2, oy + e.y - 2, e.w + 4, 2); g2.fillRect(ox + e.x - 2, oy + e.y + e.h, e.w + 4, 2);
+            g2.fillRect(ox + e.x - 2, oy + e.y, 2, e.h); g2.fillRect(ox + e.x + e.w, oy + e.y, 2, e.h);
+          }
+        } else if (e.type === 'difficulty_option') {
+          const on = e.id === app.choice.difficulty, focus = app.hover ? app.hover === 'difficulty:' + e.id : app.sel === 1;
+          const st = AS.difficulty_states[on ? (focus ? 'selected_focused' : 'selected') : (focus ? 'hover' : 'normal')];
+          g2.drawImage(img(st.piece), ox + e.x, oy + e.y);
+          glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
+        } else if (e.type === 'menu_item') {
+          const off = e.id === 'start' && AS.menu_states.disabled && app.isOpen && !app.isOpen(app.choice.arena);
+          const st = AS.menu_states[off ? 'disabled' : app.items()[app.sel].id === e.id ? 'selected' : 'normal'];
+          g2.drawImage(img(st.piece), ox + e.x, oy + e.y);
+          if (off && app.items()[app.sel].id === e.id) {
+            g2.fillStyle = GOLD;
+            g2.fillRect(ox + e.x - 2, oy + e.y - 2, e.w + 4, 2); g2.fillRect(ox + e.x - 2, oy + e.y + e.h, e.w + 4, 2);
+            g2.fillRect(ox + e.x - 2, oy + e.y, 2, e.h); g2.fillRect(ox + e.x + e.w, oy + e.y, 2, e.h);
+          }
+          glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
+        }
+      }
+      if (app.pearlReveal) {
+        const R = M.UI.PEARL_REVEAL, ic = art.pearl_a23.unlock_icon.small;
+        g2.drawImage(images[ic.file], ox + R.iconX, oy + R.iconY);
+        text(app.pearlReveal, ox + R.x, oy + R.y, 'skb', 8, '#aaf0a0', 'left');
+      } else if (app.challengeReveal) {
+        const R = art.challenge_a36.reveals[app.challengeReveal];
+        g2.drawImage(images[R.icon.file], ox + R.icon.x, oy + R.icon.y);
+        text(R.text, ox + R.x, oy + R.y, 'skb', 8, R.color, 'left');
+      } else if (app.hazardReveal) {
+        const R = A29.reveal;
+        g2.drawImage(images[R.icon.file], ox + R.icon.x, oy + R.icon.y);
+        text(app.hazardReveal, ox + R.x, oy + R.y, 'skb', 8, R.color, 'left');
+      }
+    }
+
+    function drawUpgrades(app) {
+      const U = art.upgrades_screen, ox = Math.floor((layout.viewW - U.canvas.w) / 2), oy = Math.floor((layout.viewH - U.canvas.h) / 2);
+      const reached = app.game().score.reached;
+      const img = (k) => images[U.pieces[k].file];
+      const label = (t, s, color) => glyph(s, ox + t.x, oy + t.y, color ? Object.assign({}, t, { color }) : t);
+      const strip = M.UI.stripLayout(app, layout);
+      for (const e of U.layout.elements) {
+        if (e.type === 'image' && strip && strip.compact && e.piece === 'panel_upgrades') nine(img(e.piece), ox + e.x, oy + e.y, img(e.piece).width, strip.panelH, 4);
+        else if (e.type === 'image') g2.drawImage(img(e.piece), ox + e.x, oy + e.y + (strip && e.piece === 'divider_upgrades' ? strip.divider : 0));
+        else if (e.type === 'text') label(e, e.text);
+        else if (e.type === 'upgrade_row') {
+          const ms = M.Weapons.MILESTONES.find((m) => m.at === e.at);
+          if (!ms) continue;
+          const st = U.row_states[reached.includes(e.at) ? 'earned' : 'locked'];
+          g2.drawImage(img(st.piece), ox + e.x, oy + e.y);
+          label(e.multiplier, 'x' + ms.at, st.multiplier_color);
+          label(e.name, M.Weapons.milestoneName(ms, app.game()), st.name_color);
+          label(e.status, st.status, st.status_color);
+        } else if (e.type === 'menu_item') {
+          const st = U.menu_states[app.items()[app.sel].id === e.id ? 'selected' : 'normal'], dy = strip ? strip.back : 0;
+          g2.drawImage(img(st.piece), ox + e.x, oy + e.y + dy);
+          glyph(e.label, ox + e.text_x, oy + e.text_y + dy, Object.assign({}, e, { color: st.color }));
+        }
+      }
+      if (strip) drawStrip(app.game(), ox, strip.y - A19.upgrades_strip.y);
+    }
+
+    const A15 = art.progression_a15;
+    const p15 = (k) => images[A15.pieces[k].file];
+    const fillIn = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k]));
+    function drawEmeralds(e, ox, oy, n) {
+      g2.drawImage(p15(e.piece), ox + e.x, oy + e.y);
+      g2.drawImage(p15(e.icon.piece), ox + e.icon.x, oy + e.icon.y);
+      glyph(e.label.text, ox + e.label.x, oy + e.label.y, e.label);
+      glyph(fillIn(e.value.text, { emeralds: n }), ox + e.value.x, oy + e.value.y, e.value);
+    }
+    function drawUnlocks(u, ox, oy, list) {
+      if (!list.length) return;
+      const max = M.TUNING.progression.shared.unlocksShown, shown = list.slice(0, max);
+      glyph(u.heading.text, ox + u.heading.x, oy + u.heading.y, u.heading);
+      if (list.length > max) glyph(fillIn(u.more.text, { unlocks_more: list.length - max }), ox + u.more.x, oy + u.more.y, u.more);
+      shown.forEach((it, i) => {
+        const r = u.rows[i];
+        g2.drawImage(p15(r.piece), ox + r.x, oy + r.y);
+        const icon = A15.unlock_icons[it.id] && typeof A15.unlock_icons[it.id] === 'string' ? A15.unlock_icons[it.id] : A15.unlock_icons.other;
+        const pc4 = it.cosmetic ? art.trades_a31.pieces[art.trades_a31.items[it.cosmetic].icon] : it.weapon ? art.journal_a30.pieces[art.journal_a30.mastery.slots[it.weapon].icon] : null;
+        if (pc4) {
+          const b = r.icon.box, k = Math.min(1, b.w / pc4.frame_size.w, b.h / pc4.frame_size.h);
+          const w = Math.round(pc4.frame_size.w * k), h = Math.round(pc4.frame_size.h * k);
+          g2.drawImage(images[pc4.file], ox + b.x + Math.floor((b.w - w) / 2), oy + b.y + Math.floor((b.h - h) / 2), w, h);
+        } else if (it.adv && art.journal_a24) {
+          const pc = art.journal_a24.pieces[art.journal_a24.advancements[it.adv].icon], b = r.icon.box;
+          g2.drawImage(images[pc.file], ox + b.x + Math.floor((b.w - pc.frame_size.w) / 2), oy + b.y + Math.floor((b.h - pc.frame_size.h) / 2));
+        } else g2.drawImage(it.id === 'pearl' ? images[A23.unlock_icon.icon.file] : p15(icon), ox + r.icon.box.x, oy + r.icon.box.y);
+        glyph(it.label, ox + r.name.x, oy + r.name.y, r.name);
+        if (it.reward > 0) {
+          const v = r.reward.value, s = '+' + it.reward, ic = r.reward.icon;
+          glyph(s, ox + v.x, oy + v.y, v);
+          const b = textBitmap(s, v.font.includes('PressStart') ? 'ps' : 'skb', v.size, v.color);
+          g2.drawImage(p15(ic.piece), ox + v.x - (b.adv + 2) - ic.gap - A15.pieces[ic.piece].frame_size.w, oy + ic.y);
+        }
+      });
+    }
+    function drawVictory(app) {
+      const V = A15.victory, L = M.UI.victoryLayout(app), ox = layout.arenaX, oy = layout.arenaY;
+      const g = app.game(), end = app.runEnd;
+      const v = { score: g.score.points, wave: g.wave.number || g.wave.start, kills: g.kills, highest_multiplier: g.score.best, best_score: Math.max(app.best(), g.score.points) };
+      const shift = end.unlocks.length ? 0 : V.no_unlocks_shift_x;
+      const items = app.items();
+      for (const e of L.elements) {
+        if (e.type === 'image') g2.drawImage(p15(e.piece), ox + e.x, oy + e.y);
+        else if (e.type === 'text') glyph(fillIn(e.text, v), ox + e.x + (e.id === 'heading' ? 0 : shift), oy + e.y, e);
+        else if (e.type === 'emeralds_row') drawEmeralds(e, ox + shift, oy, end.emeralds);
+        else if (e.type === 'unlocks') drawUnlocks(e, ox, oy, end.unlocks);
+        else if (e.type === 'menu_item') {
+          const st = (e.states ? V[e.states] : V.menu_states)[items[app.sel].id === e.id ? 'selected' : 'normal'];
+          g2.drawImage(p15(st.piece), ox + e.x, oy + e.y);
+          glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
+        }
+      }
+    }
+
+    const A16 = art.home_base_a16;
+    const p16 = (k) => images[A16.pieces[k].file];
+    const A21 = art.enchant_table_a21;
+    const p21 = (k) => images[A21.pieces[k].file];
+    const A24 = art.journal_a24;
+    const p24 = (k) => images[A24.pieces[k].file];
+    function drawHome(app) {
+      const ox = layout.arenaX, oy = layout.arenaY, PR = M.Progression, B = M.TUNING.progression.beacon, s = app.save;
+      const items = app.items(), sel = app.screen === 'home_base' && items[app.sel] ? items[app.sel].id : null;
+      const EN = M.TUNING.progression.enchants;
+      const v = { emeralds: s.emeralds, beacon_level: PR.level(s.beacon), beacon_spent: PR.spent(s.beacon), table_owned: s.enchants.length, table_cost: EN.tableCost, earned: (s.advancements || []).length, page: app.page || 1, pages: app.pages || 1 };
+      const put = (k, x, y) => g2.drawImage(p16(k), ox + x, oy + y);
+      const say = (t, str, color) => glyph(str, ox + t.x, oy + t.y, color ? Object.assign({}, t, { color }) : t);
+      const button = (e, focus) => {
+        const st = (e.states ? A16[e.states] : A16.menu_states)[focus ? 'selected' : 'normal'];
+        put(st.piece, e.x, e.y);
+        glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
+      };
+      const journal = M.UI.inJournal(app), loadout = M.UI.inLoadout(app), A27 = art.loadout_a27;
+      const trades = M.UI.inTrades(app), A30 = art.journal_a30, A31 = art.trades_a31;
+      if (app.trades) Object.assign(v, M.UI.homeCounts(s));
+      const q30 = (k, x, y) => g2.drawImage(images[A30.pieces[k].file], ox + x, oy + y);
+      const q31 = (k, x, y) => g2.drawImage(images[A31.pieces[k].file], ox + x, oy + y);
+      const width = (t, str) => textBitmap(str, t.font.includes('PressStart') ? 'ps' : 'skb', t.size, t.color).adv + 2;
+      const at = (t, str, x, color) => glyph(str, ox + x, oy + t.y, Object.assign({}, t, { color }));
+      const bar = (b, fill, p, g) => { const fw = Math.round(b.w * Math.max(0, Math.min(1, p / g))); if (fw > 0) g2.drawImage(images[A30.pieces[fill].file], 0, 0, fw, b.h, ox + b.x, oy + b.y, fw, b.h); };
+      const shown = (c, key) => !c.show_in || c.show_in.includes(key);
+      const dressed = M.UI.dressed(app), SW = dressed ? A33 : A30, q33 = (k, x, y) => g2.drawImage(images[A33.pieces[k].file], ox + x, oy + y);
+      const qs = dressed ? q33 : q30, sec = dressed ? app.lsection || SW.sections.default : app.section || SW.sections.default;
+      for (const e of M.UI.homeFrame(app).concat(M.UI.homePanel(app))) {
+        if (trades && ((e.id === A31.reveal.id && !app.tradesReveal) || (e.id === A31.reveal.hint && app.tradesReveal))) continue;
+        if (e.type === 'section_switch') {
+          const st = SW.sections.switch_states[e.part][sel === 'section_label' ? 'focused' : 'normal'];
+          qs(st.piece, e.x, e.y);
+          if (e.label) say(e.label, SW.sections.labels[sec], st.color);
+          continue;
+        }
+        if (e.type === 'section_pip') { qs(e.section === sec ? e.on : e.off, e.x, e.y); continue; }
+        if (e.type === 'cosmetic_item') {
+          const I = M.UI.cosmeticItem(s, e.item, sel === e.id), st = A33[e.states][I.state];
+          q33(st.piece, e.x, e.y); q33(I.icon, e.icon.x, e.icon.y);
+          say(e.name, I.name, st.name_color);
+          if (I.status) say(e.status, I.status, st.status_color);
+          if (shown(e.detail, I.state)) say(e.detail, I.detail, st.detail_color);
+          if (shown(e.requirement, I.state)) say(e.requirement, I.requirement, st.requirement_color);
+          const mk = I.locked ? e.marker.locked : I.equipped ? e.marker.equipped : null;
+          if (mk) q33(mk, e.marker.x, e.marker.y);
+          continue;
+        }
+        if (e.type === 'hero_preview') {
+          const hero = PR.loadoutOf(s).hero, W2 = M.Cosmetics.worn(s), F = A32.heroes[hero].hero_idle.frames.base;
+          q33(e.piece, e.x, e.y);
+          for (const vw of e.views) {
+            const file = F.hero[vw.facing], x = ox + vw.x - F.anchor.x, y = oy + vw.y - F.anchor.y;
+            g2.drawImage(images[file], x, y);
+            for (const l of layers(file, { armor: W2.armor, cape: W2.cape })) g2.drawImage(l, x, y);
+          }
+          if (W2.pet) { const I = A34.pets[W2.pet].idle; g2.drawImage(images[I.facings[e.pet.facing]], ox + e.pet.x - I.anchor.x, oy + e.pet.y - I.anchor.y); }
+          const pv = { hero: A27.heroes[hero].name, armor: W2.armor ? A33.items[W2.armor].name : e.none, cape: W2.cape ? A33.items[W2.cape].name : e.none };
+          for (const t of [e.hero, e.armor, e.cape]) say(t, fillIn(t.text, pv));
+          continue;
+        }
+        if (e.type === 'mastery_row') {
+          const S = A30.mastery, R = M.UI.masteryRow(s, S.pages[v.page - 1][e.slot], sel === e.id), st = S.row_states[R.state];
+          q30(st.piece, e.x, e.y);
+          const ic = A30.pieces[R.icon].frame_size, bx = e.icon.box;
+          q30(R.icon, e.icon.x + Math.floor((bx.w - ic.w) / 2), e.icon.y + Math.floor((bx.h - ic.h) / 2));
+          say(e.name, R.name, st.name_color);
+          say(e.kills, fillIn(R.kills === 1 ? e.kills.template_one : e.kills.text, { kills: R.kills }), st.count_color);
+          bar(e.bar, st.bar_fill, R.progress, R.goal);
+          say(e.count, fillIn(e.count.text, R), st.count_color);
+          say(e.status, R.status, st.status_color);
+          if (shown(e.check, R.state)) q30(e.check.piece, e.check.x, e.check.y);
+          for (const L of e.levels) {
+            const k = R.marks[L.index];
+            if (!k) continue;
+            q30(k.reached ? L.marker.reached : L.marker.open, L.marker.x, L.marker.y);
+            at(L.kills, k.kills, L.kills.x, k.reached ? st.reached_color : st.level_open_color);
+            let x = L.kills.x + width(L.kills, k.kills) + L.gap;
+            if (k.emeralds) {
+              q30(L.emerald.piece, x, L.y + L.emerald.dy);
+              x += A30.pieces[L.emerald.piece].frame_size.w + L.emerald.gap;
+              at(L.reward, k.reward, x, st.emerald_color);
+            } else at(L.reward, k.reward, x, k.reached ? st.reached_color : st.reward_color);
+          }
+          continue;
+        }
+        if (e.type === 'biome_header') {
+          const B = A30.bestiary, R = M.UI.biomeHeader(s, B.pages[v.page - 1]), st = B.biome_states[R.state];
+          q30(st.piece, e.x, e.y); q30(R.icon, e.icon.x, e.icon.y);
+          say(e.name, R.name, st.name_color);
+          say(e.completion, fillIn(e.completion.text, R), st.count_color);
+          say(e.reward_tag, e.reward_tag.text);
+          say(e.reward, R.banner, st.reward_color);
+          if (shown(e.check, R.state)) q30(e.check.piece, e.check.x, e.check.y);
+          continue;
+        }
+        if (e.type === 'mob_row') {
+          const B = A30.bestiary, R = M.UI.mobRow(s, B.biomes[B.pages[v.page - 1]].mobs[e.slot], sel === e.id), st = B.row_states[R.state];
+          q30(st.piece, e.x, e.y); q30(R.icon, e.icon.x, e.icon.y);
+          say(e.name, R.name, st.name_color);
+          say(e.kind, R.kind, st.count_color);
+          if (shown(e.bar, R.state)) bar(e.bar, st.bar_fill, R.progress, R.goal);
+          if (shown(e.count, R.state)) say(e.count, fillIn(e.count.text, R), st.count_color);
+          say(e.status, st.status, st.status_color);
+          if (shown(e.check, R.state)) q30(e.check.piece, e.check.x, e.check.y);
+          if (shown(e.unknown_hint, R.state)) say(e.unknown_hint, e.unknown_hint.text, st.count_color);
+          continue;
+        }
+        if (e.type === 'trade_row') {
+          const R = M.UI.tradeRow(s, e.item, sel === e.id), st = A31.row_states[R.state];
+          q31(st.piece, e.x, e.y); q31(R.icon, e.icon.x, e.icon.y);
+          say(e.name, R.name, st.name_color);
+          say(e.detail, R.detail, st.detail_color);
+          say(e.status, st.status, st.status_color);
+          if (R.cost !== null) {
+            const c = e.cost, str = String(R.cost), ic = c.icon;
+            say(c, str, st.cost_color);
+            q31(ic.piece, c.x - width(c, str) - ic.gap - A31.pieces[ic.piece].frame_size.w, c.y + ic.dy);
+          }
+          const mk = e.marker;
+          if (R.base === 'earned_locked') q31(mk.earned_locked, mk.x, mk.y);
+          if (R.base === 'owned') q31(mk.owned, e.status.x - width(e.status, st.status) - mk.gap - A31.pieces[mk.owned].frame_size.w, mk.owned_y);
+          continue;
+        }
+        if (journal && ((e.id === A24.reveal.id && !app.journalReveal) || (e.id === A24.reveal.hint && app.journalReveal))) continue;
+        if (loadout && ((e.id === A27.reveal.id && !app.loadoutReveal) || (e.id === A27.reveal.hint && app.loadoutReveal))) continue;
+        if (e.type === 'image') put(e.piece, e.x, e.y);
+        else if (e.type === 'text') say(e, fillIn(e.text, v));
+        else if (e.type === 'loadout_item') {
+          const I = M.UI.loadoutItem(s, e, sel === e.id), st = A27[e.states][I.state];
+          const q = (k, x, y) => g2.drawImage(images[A27.pieces[k].file], ox + x, oy + y);
+          const line = (t, str, color) => { if (t && str && (!t.show_in || t.show_in.includes(I.state))) say(t, str, color); };
+          q(st.piece, e.x, e.y);
+          q(I.icon, e.icon.x, e.icon.y);
+          line(e.name, I.name, st.name_color);
+          if (e.traits) e.traits.forEach((t, i) => line(t, I.traits[i], st.detail_color));
+          line(e.detail, I.detail, st.detail_color);
+          line(e.status, st.status, st.status_color);
+          if (Array.isArray(e.requirement)) e.requirement.forEach((t, i) => line(t, I.requirement[i], st.requirement_color));
+          else line(e.requirement, I.requirement[0], st.requirement_color);
+          const mk = e.marker && (I.locked ? e.marker.locked : I.equipped ? e.marker.equipped : null);
+          if (mk) q(mk, e.marker.x, e.marker.y);
+        }
+        else if (e.type === 'adv_row') {
+          const id = A24.pages[v.page - 1][e.slot], R = M.UI.journalRow(s, id), focus = sel === e.id;
+          const key = R.earned ? (focus ? 'selected_earned' : 'earned') : (focus ? 'selected' : 'in_progress'), st = A24.row_states[key];
+          const q = (k, x, y) => g2.drawImage(p24(k), ox + x, oy + y);
+          q(st.piece, e.x, e.y);
+          q(R.icon, e.icon.x, e.icon.y);
+          say(e.requirement, R.requirement, st.requirement_color);
+          const fw = Math.round(e.bar.w * R.progress / R.goal);
+          if (fw > 0) g2.drawImage(p24(st.bar_fill), 0, 0, fw, e.bar.h, ox + e.bar.x, oy + e.bar.y, fw, e.bar.h);
+          say(e.count, fillIn(e.count.text, { progress: R.progress, goal: R.goal }), st.count_color);
+          say(e.status, st.status, st.status_color);
+          if (e.check.show_in.includes(key)) q(e.check.piece, e.check.x, e.check.y);
+          say(e.reward_tag, e.reward_tag.text, st.tag_color);
+          if (R.emeralds) {
+            q(e.emerald.piece, e.emerald.x, e.emerald.y);
+            glyph(R.reward, ox + e.emerald.value_x, oy + e.reward.y, Object.assign({}, e.reward, { color: st.emerald_color }));
+          } else say(e.reward, R.reward, st.reward_color);
+          if (R.later) { q(e.coming_later.piece, e.coming_later.x, e.coming_later.y); say(e.coming_later.label, e.coming_later.label.text); }
+        } else if (e.type === 'page_button') {
+          const off = e.step < 0 ? v.page <= 1 : v.page >= v.pages, focus = sel === e.id;
+          const st = A24.page_states[e.control][off ? 'disabled' : focus ? 'selected' : 'normal'];
+          g2.drawImage(p24(st.piece), ox + e.x, oy + e.y);
+          if (off && focus) {
+            g2.fillStyle = GOLD;
+            g2.fillRect(ox + e.x - 2, oy + e.y - 2, e.w + 4, 2); g2.fillRect(ox + e.x - 2, oy + e.y + e.h, e.w + 4, 2);
+            g2.fillRect(ox + e.x - 2, oy + e.y, 2, e.h); g2.fillRect(ox + e.x + e.w, oy + e.y, 2, e.h);
+          }
+          glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
+        } else if (e.type === 'page_indicator') {
+          say(e.label, fillIn(e.label.text, v));
+          for (let i = 0; i < e.pips.count; i++) g2.drawImage(p24(i === v.page - 1 ? e.pips.on : e.pips.off), ox + e.pips.x + i * e.pips.step, oy + e.pips.y);
+        } else if (e.type === 'balance') {
+          put(e.piece, e.x, e.y); put(e.icon.piece, e.icon.x, e.icon.y);
+          say(e.label, e.label.text); say(e.value, fillIn(e.value.text, v));
+        } else if (e.type === 'beacon_glow') {
+          const G = art.beacon_a17.glow_levels;
+          g2.drawImage(images[G[Math.min(G.length - 1, v.beacon_level)].file], ox + e.x, oy + e.y);
+          if (app.trades) {
+            const on = M.Cosmetics.worn(s).decor || [];
+            for (const id of A35.decor_layout.draw_order) if (on.includes(id)) { const D = A35.decor[id]; g2.drawImage(images[D.file], ox + D.x, oy + D.y); }
+          }
+        } else if (e.type === 'tab') {
+          const st = A16.tabs[e.id][app.tab === e.id ? 'selected' : 'normal'];
+          put(st.piece, e.x, e.y);
+          glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
+          if (sel === e.id) {
+            g2.fillStyle = GOLD;
+            g2.fillRect(ox + e.x - 2, oy + e.y - 2, e.w + 4, 2); g2.fillRect(ox + e.x - 2, oy + e.y + e.h, e.w + 4, 2);
+            g2.fillRect(ox + e.x - 2, oy + e.y, 2, e.h); g2.fillRect(ox + e.x + e.w, oy + e.y, 2, e.h);
+          }
+        } else if (e.type === 'view_switch') {
+          const on = (app.view || A21.default_view) === e.view, focus = sel === e.id;
+          const st = A21.switch_states[e.view][on ? (focus ? 'active_focused' : 'active') : (focus ? 'focused' : 'normal')];
+          g2.drawImage(p21(st.piece), ox + e.x, oy + e.y);
+          g2.drawImage(p21(e.icon.piece), ox + e.icon.x, oy + e.icon.y);
+          glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
+        } else if (e.type === 'enchant_row') {
+          const id = e.enchant, cost = EN.tableCost, focus = sel === e.id;
+          const key = s.enchants.includes(id) ? (focus ? 'selected_owned' : 'owned') : s.emeralds >= cost ? (focus ? 'selected' : 'affordable') : (focus ? 'selected_too_expensive' : 'too_expensive');
+          const st = A21.row_states[key];
+          g2.drawImage(p21(st.piece), ox + e.x, oy + e.y);
+          g2.drawImage(p21(e.icon.piece), ox + e.icon.x, oy + e.icon.y);
+          say(e.name, e.name.text, st.name_color);
+          const value = e.effect.source.split('.').reduce((o, k) => o[k], M.TUNING.progression);
+          say(e.effect, fillIn(e.effect.template, { value, percent: Math.round(Math.abs(value - 1) * 100) }), st.effect_color);
+          if (!e.cost.hide_in.includes(key)) {
+            const c = e.cost.value, str = String(cost), ic = e.cost.icon;
+            say(c, str, st.cost_color);
+            const b = textBitmap(str, c.font.includes('PressStart') ? 'ps' : 'skb', c.size, st.cost_color);
+            g2.drawImage(p21(ic.piece), ox + c.x - (b.adv + 2) - ic.gap - A21.pieces[ic.piece].frame_size.w, oy + ic.y);
+          }
+          say(e.buy, st.buy, st.buy_color);
+        } else if (e.type === 'beacon_row') {
+          const id = e.upgrade, rank = PR.rankOf(s.beacon, id), cost = PR.nextCost(s.beacon, id), focus = sel === id;
+          const key = cost === null ? (focus ? 'selected_maxed' : 'maxed') : s.emeralds >= cost ? (focus ? 'selected' : 'affordable') : (focus ? 'selected_too_expensive' : 'too_expensive');
+          const st = A16.row_states[key];
+          put(st.piece, e.x, e.y);
+          g2.drawImage(images[art.beacon_a17.icons[id].file], ox + e.icon.x, oy + e.icon.y);
+          say(e.name, e.name.text, st.name_color);
+          for (let i = 0; i < e.pips.count; i++) put(i < rank ? e.pips.on : e.pips.off, e.pips.x + i * e.pips.step, e.pips.y);
+          const value = B[id][PR.BEACON[id]][Math.min(rank, PR.maxRank(id) - 1)];
+          say(e.effect, fillIn(e.effect.template, { value, percent: Math.round((value - 1) * 100) }), st.effect_color);
+          if (!e.cost.hide_in.includes(key)) {
+            const c = e.cost.value, str = String(cost), ic = e.cost.icon;
+            say(c, str, st.cost_color);
+            const b = textBitmap(str, c.font.includes('PressStart') ? 'ps' : 'skb', c.size, st.cost_color);
+            put(ic.piece, c.x - (b.adv + 2) - ic.gap - A16.pieces[ic.piece].frame_size.w, ic.y);
+          }
+          say(e.buy, st.buy, st.buy_color);
+        } else if (e.type === 'menu_item') button(e, sel === e.id);
+      }
+      if (app.reveal) say(A24.home_base_reveal, app.reveal);
+      if (app.screen === 'reset_confirm') {
+        dim();
+        const f = items[app.sel].id;
+        for (const e of A16.reset_dialog.elements) {
+          if (e.type === 'image') put(e.piece, e.x, e.y);
+          else if (e.type === 'text') say(e, e.text);
+          else if (e.type === 'menu_item') button(e, f === e.id);
+        }
+      }
+    }
+
+    const A19 = art.enchants_a19;
+    const p19 = (k) => images[A19.pieces[k].file];
+    function drawPick(app) {
+      const ox = layout.arenaX, oy = layout.arenaY, offer = app.game().variety.offer;
+      for (const e of A19.pick.layout.elements) {
+        if (e.type === 'image') g2.drawImage(p19(e.piece), ox + e.x, oy + e.y);
+        else if (e.type === 'text') {
+          if ((e.id === 'reveal' && !app.pickReveal) || (e.id === 'hint' && app.pickReveal)) continue;
+          glyph(e.text, ox + e.x, oy + e.y, e);
+        } else if (e.type === 'enchant_card' && offer[e.index]) {
+          const id = offer[e.index], C = A19.enchantments[id], st = A19.pick.card_states[app.sel === e.index ? 'selected' : 'normal'];
+          g2.drawImage(p19(st.piece), ox + e.x, oy + e.y);
+          g2.drawImage(p19(C.card.piece), ox + e.icon.x, oy + e.icon.y);
+          glyph(C.name, ox + e.name.x, oy + e.name.y, Object.assign({}, e.name, { color: st.name_color }));
+          M.Variety.describe(id, app.game()).forEach((line, j) => {
+            const t = e.description[j];
+            if (t) glyph(line, ox + t.x, oy + t.y, Object.assign({}, t, { color: st.description_color }));
+          });
+        }
+      }
+    }
+    function drawStrip(game, ox, oy) {
+      if (!game.variety) return;
+      const S = A19.upgrades_strip, owned = game.variety.owned;
+      g2.drawImage(p19(S.panel.piece), ox + S.panel.x, oy + S.panel.y);
+      glyph(S.label.text, ox + S.label.x, oy + S.label.y, S.label);
+      glyph(owned.length + '/' + M.TUNING.progression.enchants.maxPerRun, ox + S.count.x, oy + S.count.y, S.count);
+      for (const e of S.slots) {
+        const id = owned[e.index], st = S.slot_states[id ? 'filled' : 'empty'];
+        g2.drawImage(p19(st.piece), ox + e.x, oy + e.y);
+        if (!id) continue;
+        const C = A19.enchantments[id];
+        g2.drawImage(p19(C.small.piece), ox + e.icon.x, oy + e.icon.y);
+        glyph(C.name, ox + e.name.x, oy + e.name.y, Object.assign({}, e.name, { color: st.color }));
+      }
+    }
+
+    function drawScreen(app) {
+      const VW = layout.viewW, VH = layout.viewH;
+      const cx = Math.floor(VW / 2), cy = Math.floor(VH / 2);
+      dim(app.screen === 'title' && app.demo ? 0.3 : undefined);
+      const box = (w, h) => { const x = cx - w / 2, y = cy - h / 2; panel(x, y, x + w - 1, y + h - 1); return { x, y }; };
+      if (app.screen === 'title') {
+        const logo = piece('logo');
+        const top = M.UI.titleTop(layout, app);
+        g2.drawImage(logo, cx - Math.floor(logo.width / 2), top);
+        panel(cx - 110, top + 64, cx + 109, top + 64 + 150 + Math.max(0, app.items().length - 4) * 30);
+        menu(app, cx);
+      } else if (app.screen === 'arenas') {
+        drawArenaSelect(app);
+      } else if (app.screen === 'controls') {
+        const b = box(440, 270);
+        text('CONTROLS', cx, b.y + 16, 'ps', 16, GOLD, 'center');
+        const rows = M.UI.controls(app), step = rows.length > CONTROLS.length ? 15 : 17;
+        rows.forEach(([k, v], i) => {
+          text(k, b.x + 20, b.y + 46 + i * step, 'skb', 8, GOLD);
+          text(v, b.x + 420, b.y + 46 + i * step, 'skb', 8, CREAM, 'right');
+        });
+        menu(app, cx);
+      } else if (app.screen === 'upgrades') {
+        drawUpgrades(app);
+      } else if (app.screen === 'pause') {
+        const b = box(220, 200);
+        text('PAUSED', cx, b.y + 18, 'ps', 16, GOLD, 'center');
+        menu(app, cx);
+      } else if (app.screen === 'home_base' || app.screen === 'reset_confirm') {
+        drawHome(app);
+      } else if (app.screen === 'enchant') {
+        drawPick(app);
+      } else if (app.screen === 'victory') {
+        drawVictory(app);
+      } else if (app.screen === 'gameover') {
+        const g = app.game();
+        const o = M.UI.gameOverLayout(app, layout), end = app.runEnd;
+        panel(o.x, o.y, o.x + o.w - 1, o.y + o.h - 1);
+        const b = o;
+        text('GAME OVER', cx, b.y + 16, 'ps', 16, GOLD, 'center');
+        const rows = [
+          ['FINAL SCORE', g.score.points], ['WAVE REACHED', g.wave.number || g.wave.start], ['KILLS', g.kills],
+          ['HIGHEST MULTIPLIER', 'x' + g.score.best], ['BEST SCORE', app.best()],
+        ];
+        rows.forEach(([k, v], i) => {
+          const c = i === 4 ? GOLD : CREAM;
+          const y = end ? b.y + o.stats + i * 14 : b.y + 48 + i * 16;
+          text(k, b.x + o.inset, y, 'skb', 8, c);
+          text(String(v), b.x + o.inset + 220, y, 'skb', 8, c, 'right');
+        });
+        if (end) {
+          drawEmeralds(A15.run_end_rows.emeralds_earned, b.x + o.inset, b.y + o.emeralds, end.emeralds);
+          drawUnlocks(A15.run_end_rows.new_unlocks, b.x + o.inset, b.y + o.unlocks, end.unlocks);
+        }
+        menu(app, cx);
+      }
+    }
+
+    function draw(app) {
+      const game = app.game();
+      const demo = !game && app.demo ? app.demo.game : null;
+      const want = game ? game.arenaId : 'open';
+      if (want !== sceneId) { sceneId = want; backdrop = null; }
+      if (!backdrop) buildBackdrop();
+      g2 = vctx;
+      vctx.drawImage(backdrop, 0, 0);
+      if (game) {
+        drawGame(game);
+        vctx.drawImage(frame, layout.arenaX, layout.arenaY);
+        drawHud(game);
+      } else if (demo) {
+        drawGame(demo);
+        vctx.drawImage(frame, layout.arenaX, layout.arenaY);
+      } else {
+        const sc = scenes[sceneId];
+        vctx.drawImage(sc.full, layout.arenaX, layout.arenaY);
+        vctx.drawImage(sc.edge.img, layout.arenaX + sc.edge.x, layout.arenaY + sc.edge.y);
+      }
+      if (app.screen !== 'playing') drawScreen(app);
+      return view;
+    }
+
+    return { frame, draw, drawScene, resize, textBitmap };
+  }
+
+  M.Render = { loadArt, createRenderer, makeCanvas };
+  if (isNode) module.exports = M;
+})();
