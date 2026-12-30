@@ -14,7 +14,7 @@
   const REVEALS = Object.freeze(['homeBase', 'enchants', 'pearl', 'journal', 'loadout', 'hazards', 'mastery', 'bestiary', 'trades', 'cosmetics', 'hardcore', 'curses']);
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const known = (v, list) => (Array.isArray(v) ? v.filter((x, i) => list.includes(x) && v.indexOf(x) === i) : []);
-  const defaults = () => Object.assign({ version: P.save.version, best: {}, muted: false, lastArena: 'open', lastDifficulty: 'normal' }, progress());
+  const defaults = () => Object.assign({ version: P.save.version, best: {}, muted: false, lastArena: 'open', lastDifficulty: 'normal', volume: { music: 70, sfx: 100 } }, progress());
   const num = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
   const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const numMap = (v, max = Infinity) => {
@@ -38,6 +38,7 @@
   function settings(d, v) {
     if (v.best && typeof v.best === 'object') for (const k of Object.keys(v.best)) if (num(v.best[k])) d.best[k] = v.best[k];
     d.muted = v.muted === true;
+    if (obj(v.volume)) for (const k of ['music', 'sfx']) { const x = v.volume[k]; if (Number.isInteger(x) && x >= 0 && x <= 100 && x % 10 === 0) d.volume[k] = x; }
     if (typeof v.lastArena === 'string') d.lastArena = v.lastArena;
     if (typeof v.lastDifficulty === 'string') d.lastDifficulty = v.lastDifficulty;
   }

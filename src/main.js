@@ -69,6 +69,16 @@
   });
   window.addEventListener('keyup', (e) => { if (input.keyUp(e.code)) e.preventDefault(); });
   window.addEventListener('pointerdown', () => sound.start());
+  // MY8 mouse wheel: down = next, up = previous, one slot per notch; only during play.
+  const wheel = M.Weapons.createWheel();
+  window.addEventListener('wheel', (e) => {
+    const g = app && app.game();
+    const live = app && app.screen === 'playing' && g && g.state === 'playing';
+    if (live || e.target === canvas) e.preventDefault();
+    if (!live) { wheel.reset(); return; }
+    const step = wheel.add(e.deltaY, e.deltaMode, e.timeStamp || performance.now());
+    if (step) g.cycleWeapon(step);
+  }, { passive: false });
   const target = (e) => {
     if (!app) return null;
     const r = canvas.getBoundingClientRect();
@@ -123,9 +133,13 @@
       start: qa && params.get('start') === '1',
       progress: qa ? params.get('progress') : null,
       arena: qa ? params.get('arena') : null, difficulty: qa ? params.get('difficulty') : null,
-      onSound: sound.play, onRun: sound.attach, onMute: sound.setMuted,
+      onSound: sound.ui, onRun: sound.attach, onMute: sound.setMuted, onVolume: sound.setVolume,
     });
     sound.setMuted(app.save.muted);
+    sound.setVolume(app.save.volume);
+    // Audio loads after the first frame and never blocks start.
+    // Browsers refuse fetch from file:// pages, so an opened index.html keeps the synthesized sounds.
+    if (location.protocol !== 'file:') setTimeout(() => { sound.load().catch((e) => console.warn('Mobyard audio:', e && e.message)); }, 0);
     app.fullscreen = !!document.fullscreenElement;
     if (qa) {
       const api = Object.freeze({
@@ -145,6 +159,7 @@
         if (app.step(input.poll()) === 'clear') input.clear();
         acc -= stepMs;
       }
+      sound.follow(app);
       present(renderer.draw(app));
       requestAnimationFrame(loop);
     }

@@ -250,7 +250,7 @@
         if (act === 'pearl') { if (game.variety) M.Variety.pearl(game, dir); }
         else if (act === 'prev') game.cycleWeapon(-1);
         else if (act === 'next') game.cycleWeapon(1);
-        else if (act && act.startsWith('slot')) { const w = M.Weapons.ORDER[Number(act.slice(4)) - 1]; if (w) game.selectWeapon(w); }
+        else if (act && act.startsWith('slot')) { const w = M.Weapons.HOTBAR[Number(act.slice(4)) - 1]; if (w) game.selectWeapon(w); }
       }
       if (inp.attack && h.cooldown <= 0) {
         const name = h.weapon;

@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const isNode = typeof module === 'object' && module.exports && typeof require === 'function';
-  if (isNode) { require('./scaling.js'); require('./art-manifest.js'); require('./surround.js'); }
+  if (isNode) { require('./scaling.js'); require('./art-manifest.js'); require('./surround.js'); require('./hud.js'); }
   const M = globalThis.Mobyard || (globalThis.Mobyard = {});
 
   const MENU_W = 160, MENU_H = 24, MENU_STEP = 30;
@@ -28,13 +28,32 @@
   const sectioned = (app) => inJournal(app) && !!app.trades && !!M.ART.journal_a30;
   const dressed = (app) => inLoadout(app) && !!app.trades && !!M.ART.loadout_a33;
   const inWear = (app) => dressed(app) && app.lsection === 'cosmetics';
+  // MY-64: weapon rows in Loadout follow the hotbar (unlock) order. The art authors them in the old
+  // slot order, so each row group keeps its look and moves to the row position its base weapon earns.
+  const shift = (o, dy) => { if (Array.isArray(o)) return o.map((x) => shift(x, dy)); if (!o || typeof o !== 'object') return o;
+    const c = {}; for (const k of Object.keys(o)) c[k] = k === 'y' && typeof o[k] === 'number' ? o[k] + dy : shift(o[k], dy); return c; };
+  const ordered = new WeakMap();
+  function loadoutRows(elements) {
+    if (ordered.has(elements)) return ordered.get(elements);
+    const W = M.Weapons, isRow = (e) => e.type === 'loadout_item' && e.group !== 'hero' && e.slot;
+    const rows = elements.filter(isRow), groups = [...new Set(rows.map((e) => e.group))];
+    const base = (g) => rows.find((e) => e.group === g && e.states === 'base_states').item;
+    const ys = groups.map((g) => rows.find((e) => e.group === g).y).sort((a, b) => a - b);
+    const sorted = groups.slice().sort((a, b) => W.hotbarPos(base(a)) - W.hotbarPos(base(b)));
+    const dy = Object.fromEntries(sorted.map((g, i) => [g, ys[i] - rows.find((e) => e.group === g).y]));
+    const moved = sorted.flatMap((g) => rows.filter((e) => e.group === g).map((e) => (dy[g] ? shift(e, dy[g]) : e)));
+    let k = 0;
+    const out = elements.map((e) => (isRow(e) ? moved[k++] : e));
+    ordered.set(elements, out);
+    return out;
+  }
   function homePanel(app) {
     if (inWear(app)) {
       const C = M.ART.loadout_a33, at = C.elements.findIndex((e) => e.type === 'hero_preview') + 1;
       return C.elements.slice(0, at).concat(C.pages[(app.page || 1) - 1].elements, C.elements.slice(at));
     }
-    if (dressed(app)) { const S = M.ART.loadout_a33.sections; return M.ART.loadout_a27.elements.map((e) => (e.id === 'loadout_note' ? S.loadout_note : e)).concat(S.switcher); }
-    if (inLoadout(app)) return M.ART.loadout_a27.elements;
+    if (dressed(app)) { const S = M.ART.loadout_a33.sections; return loadoutRows(M.ART.loadout_a27.elements).map((e) => (e.id === 'loadout_note' ? S.loadout_note : e)).concat(S.switcher); }
+    if (inLoadout(app)) return loadoutRows(M.ART.loadout_a27.elements);
     if (inTrades(app)) {
       const T = M.ART.trades_a31, at = T.elements.findIndex((e) => e.id === T.reveal.hint) + 1;
       return T.elements.slice(0, at).concat(T.pages[(app.page || 1) - 1].elements, T.elements.slice(at));
@@ -42,7 +61,7 @@
     if (sectioned(app)) {
       const J = M.ART.journal_a30, s = app.section || J.sections.default;
       if (s === 'advancements') return M.ART.journal_a24.elements.concat(J.sections.switcher);
-      if (s === 'mastery') { const n = J.mastery.pages[(app.page || 1) - 1].length; return J.mastery.elements.filter((e) => e.type !== 'mastery_row' || e.slot < n); }
+      if (s === 'mastery') { const n = masteryPages()[(app.page || 1) - 1].length; return J.mastery.elements.filter((e) => e.type !== 'mastery_row' || e.slot < n); }
       return J.bestiary.elements;
     }
     if (inJournal(app)) return M.ART.journal_a24.elements;
@@ -83,7 +102,7 @@
       requirement = lines.map((l) => l.replace('{goal}', String(goal)));
     }
     return { id: e.id, state, locked, equipped, name: D.name, icon: locked ? D.locked_icon : D.icon,
-      traits: D.traits ? D.traits.map(fillT) : [], detail: D.detail ? fillT(D.detail) : '', requirement };
+      traits: D.traits ? D.traits.map(fillT) : [], detail: D.detail ? (D.kind === 'base' ? fillT(D.detail).replace(/SLOT \d+/, 'SLOT ' + M.Weapons.hotbarPos(e.item)) : fillT(D.detail)) : '', requirement };
   }
   // What one Journal row shows.
   function journalRow(save, id) {
@@ -96,6 +115,8 @@
     return { id, icon: A.icon, goal, progress, earned, requirement, reward, emeralds: W.kind === 'emeralds', later: !!W.coming_later_until && !M.FEATURES[W.coming_later_until] };
   }
   const focusKey = (base, focus, normal, plain) => (focus ? (base === plain ? normal : normal + '_' + base) : base);
+  // Journal mastery pages list weapons in hotbar order, keeping the art's page sizes (MY-64).
+  function masteryPages() { const P = M.ART.journal_a30.mastery.pages, H = M.Weapons.HOTBAR; let i = 0; return P.map((p) => H.slice(i, (i += p.length))); }
   function masteryRow(save, w, focus) {
     const S = M.ART.journal_a30.mastery, D = S.slots[w], C = M.Cosmetics, K = M.TUNING.progression.mastery.kills;
     const kills = C.kills(save.stats, w), level = C.level(kills), levels = K.length, all = level >= levels;
@@ -147,7 +168,7 @@
     switch (screen) {
       case 'title': return titleTop(L, app) + 82;
       case 'controls': return cy - 135 + 226;
-      case 'pause': return cy - 100 + 56;
+      case 'pause': return cy - 130 + 56;
       case 'gameover': return cy - 130 + 146;
       default: return null;
     }
@@ -218,7 +239,7 @@
       const g = app.game();
       if (g && g.features.hudFeedback) {
         const p = art.hud_a9.pieces.hotbar, q = M.Surround.place(p, L.viewW, L.viewH), fs = p.slot_states.normal.frame_size;
-        for (const s of p.slots) out.push({ kind: 'slot', id: s.weapon, x: q.x + s.x, y: q.y + s.y, w: fs.w, h: fs.h });
+        for (const s of M.Hud.hotbarSlots(p)) out.push({ kind: 'slot', id: s.weapon, x: q.x + s.x, y: q.y + s.y, w: fs.w, h: fs.h });
       }
     }
     return out;
@@ -264,6 +285,6 @@
       effectColor: !F ? C.effect.idle_color : F.base === 'disabled' ? C.effect.disabled_color : C.effect.color };
   }
   const PEARL_REVEAL = { iconX: 32, iconY: 24, x: 46, y: 26 };
-  M.UI = { curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  M.UI = { curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, loadoutRows, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();

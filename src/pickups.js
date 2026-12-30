@@ -52,7 +52,7 @@
     const cell = weaponCell(game);
     const p = { id: game.nextId++, kind: 'weapon', weapon, x: A.center(cell.cx), y: A.center(cell.cy), age: 0, life: Infinity };
     game.pickups.push(p);
-    game.notice('NEW WEAPON DROPPED: ' + M.Weapons.of(game, weapon).name.toUpperCase() + ' (' + M.Weapons.base(weapon).slot + ')');
+    game.notice('NEW WEAPON DROPPED: ' + M.Weapons.of(game, weapon).name.toUpperCase() + ' (' + M.Weapons.hotbarPos(weapon) + ')');
     game.emit('weaponDropped', { weapon, x: p.x, y: p.y });
     return p;
   }
@@ -141,7 +141,10 @@
 
   const blinking = (p) => p.kind !== 'weapon' && p.life - p.age <= M.ticks((p.kind === 'chest' ? C : P[p.kind]).blink);
 
-  M.Pickups = { spawnChest, dropWeapon, weaponCandidates, reachableCells, gateDistance, spawnDrop, onKill, update, collect, nearestOpen, blinking, dropCount };
+  // Drop bob (§2.11): sine ±3 px over 2 s; drawing only, never position or hitbox.
+  const BOB = Object.freeze({ amp: 3, period: 2 });
+  const bob = (t, phase) => BOB.amp * Math.sin(2 * Math.PI * t / BOB.period + phase);
+  M.Pickups = { BOB, bob, spawnChest, dropWeapon, weaponCandidates, reachableCells, gateDistance, spawnDrop, onKill, update, collect, nearestOpen, blinking, dropCount };
 
   if (isNode) module.exports = M;
 })();

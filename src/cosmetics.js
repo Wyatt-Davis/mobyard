@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const isNode = typeof module === 'object' && module.exports && typeof require === 'function';
-  if (isNode) { require('./tuning.js'); require('./features.js'); }
+  if (isNode) { require('./tuning.js'); require('./features.js'); require('./weapons.js'); }
   const M = globalThis.Mobyard || (globalThis.Mobyard = {});
 
   const P = M.TUNING.progression;
@@ -60,7 +60,15 @@
   ].map((c) => Object.freeze(c));
   const ITEMS = Object.freeze(Object.fromEntries(LIST.map((c) => [c.id, c])));
   const IDS = Object.freeze(LIST.map((c) => c.id));
-  const PAGES = Object.freeze([
+  // MY-64: weapon skins are listed in hotbar order. Skin entries keep their page positions and are
+  // refilled in M.Weapons.HOTBAR order (bow, sword, potion, crossbow, dispenser, tnt).
+  function hotbarSkins(pages) {
+    const skin = (id) => /^skin_([a-zA-Z]+)_\d+$/.exec(id), H = M.Weapons.HOTBAR;
+    const sorted = pages.flat().filter(skin).map((id, i) => [id, i]).sort((a, b) => H.indexOf(skin(a[0])[1]) - H.indexOf(skin(b[0])[1]) || a[1] - b[1]).map((x) => x[0]);
+    let k = 0;
+    return Object.freeze(pages.map((p) => Object.freeze(p.map((id) => (skin(id) ? sorted[k++] : id)))));
+  }
+  const PAGES = hotbarSkins([
     ["armor_leather","armor_iron","armor_gold","armor_diamond","armor_netherite"],
     ["cape_emerald","cape_amethyst","cape_red","cape_blue"],
     ["pet_wolf","pet_cat","pet_parrot","pet_allay"],
@@ -69,7 +77,7 @@
     ["poof_golden","poof_frost","poof_void","decor_hayBale","decor_bookshelf","decor_jukebox"],
     ["trophy_ravager","trophy_wither","trophy_elder_guardian","trophy_ender_dragon"],
     ["banner_overworld","banner_nether","banner_underwater","banner_end"],
-  ].map((p) => Object.freeze(p)));
+  ]);
   const KINDS = Object.freeze(['armor', 'cape', 'pet', 'skin', 'poof', 'trophy', 'banner', 'decor']);
 
   // Mastery.
@@ -150,7 +158,7 @@
     return true;
   }
   // Baked from loadout_a33.
-  const EQUIP_PAGES = Object.freeze([["armor_leather","armor_iron","armor_gold","armor_diamond","armor_netherite"],["cape_emerald","cape_amethyst","cape_red","cape_blue"],["pet_wolf","pet_cat","pet_parrot","pet_allay"],["skin_bow_1","skin_bow_2","skin_sword_1","skin_sword_2"],["skin_crossbow_1","skin_crossbow_2","skin_tnt_1","skin_tnt_2"],["skin_potion_1","skin_potion_2","skin_dispenser_1","skin_dispenser_2"],["poof_golden","poof_frost","poof_void"],["trophy_ravager","trophy_wither","trophy_elder_guardian","trophy_ender_dragon"],["banner_overworld","banner_nether","banner_underwater","banner_end"],["decor_hayBale","decor_bookshelf","decor_jukebox"]].map((p) => Object.freeze(p)));
+  const EQUIP_PAGES = hotbarSkins([["armor_leather","armor_iron","armor_gold","armor_diamond","armor_netherite"],["cape_emerald","cape_amethyst","cape_red","cape_blue"],["pet_wolf","pet_cat","pet_parrot","pet_allay"],["skin_bow_1","skin_bow_2","skin_sword_1","skin_sword_2"],["skin_crossbow_1","skin_crossbow_2","skin_tnt_1","skin_tnt_2"],["skin_potion_1","skin_potion_2","skin_dispenser_1","skin_dispenser_2"],["poof_golden","poof_frost","poof_void"],["trophy_ravager","trophy_wither","trophy_elder_guardian","trophy_ender_dragon"],["banner_overworld","banner_nether","banner_underwater","banner_end"],["decor_hayBale","decor_bookshelf","decor_jukebox"]]);
   const EQUIP_SLOTS = Object.freeze(['armor', 'cape', 'pet', ...SLOTS.map((w, i) => 'skin' + (i + 1)), 'poof']);
   const DECOR = Object.freeze(IDS.filter((id) => ['trophy', 'banner', 'decor'].includes(ITEMS[id].kind)));
   // The slot an item equips in, or 'decor'.

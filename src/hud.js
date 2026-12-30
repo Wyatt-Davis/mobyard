@@ -82,6 +82,14 @@
     return { count, spacing };
   }
 
-  M.Hud = { hearts, items, FEET, BAND, overlaps, tagPosition, tagSize, TAG, INFINITY, bossName, drainAlpha, boss, nextText, slotState, panelAlpha };
+  // The art's six hotbar frames, filled in MY8 unlock order.
+  function hotbarSlots(p) {
+    const frames = p.slots.slice().sort((a, b) => a.x - b.x);
+    return M.Weapons.HOTBAR.map((w, i) => {
+      const f = frames[i], art = p.slots.find((s) => s.weapon === w), dx = f.x - art.x, dy = f.y - art.y;
+      return Object.assign({}, art, { slot: i + 1, x: f.x, y: f.y, icon: Object.assign({}, art.icon, { x: art.icon.x + dx, y: art.icon.y + dy }), key: Object.assign({}, f.key) });
+    });
+  }
+  M.Hud = { hotbarSlots, hearts, items, FEET, BAND, overlaps, tagPosition, tagSize, TAG, INFINITY, bossName, drainAlpha, boss, nextText, slotState, panelAlpha };
   if (isNode) module.exports = M;
 })();

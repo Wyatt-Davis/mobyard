@@ -51,7 +51,7 @@
     app.loadoutReveal = false;
     app.tabs = () => (on ? (app.journal ? ['beacon', ...(PR.hasLoadout(app.save) || (app.trades && (app.save.cosmetics || []).length) ? ['loadout'] : []), ...(app.trades ? ['trades'] : []), 'journal'] : ['beacon']) : []);
     const LOADOUT = PR.HERO_IDS.map((h) => ({ id: 'hero_' + h, label: h.toUpperCase(), choice: h, slot: 0, row: h }))
-      .concat(...PR.VARIANT_IDS.map((v) => {
+      .concat(...PR.VARIANT_IDS.slice().sort((a, b) => M.Weapons.hotbarPos(M.Weapons.ORDER[M.TUNING.progression.variants[a].slot - 1]) - M.Weapons.hotbarPos(M.Weapons.ORDER[M.TUNING.progression.variants[b].slot - 1])).map((v) => {
         const slot = M.TUNING.progression.variants[v].slot, b = M.Weapons.ORDER[slot - 1];
         return [b, v].map((c) => ({ id: 'slot' + slot + '_' + c, label: c.toUpperCase(), choice: c, slot, row: 'slot' + slot }));
       }));
@@ -64,7 +64,7 @@
     app.pageIds = () => {
       if (inWear()) return CO.EQUIP_PAGES[app.page - 1].slice();
       if (inTrades()) return CO.PAGES[app.page - 1].slice();
-      if (app.section === 'mastery') return PR.SLOTS.slice((app.page - 1) * PER_PAGE, app.page * PER_PAGE);
+      if (app.section === 'mastery') return M.Weapons.HOTBAR.slice((app.page - 1) * PER_PAGE, app.page * PER_PAGE);
       if (app.section === 'bestiary') return CO.ROSTER[CO.BIOMES[app.page - 1]].slice();
       return PR.ADV.slice((app.page - 1) * PER_PAGE, app.page * PER_PAGE);
     };
@@ -155,7 +155,9 @@
           { id: 'start', label: 'START' }, { id: 'back', label: 'BACK' },
         ];
         case 'pause': return [
-          { id: 'resume', label: 'RESUME' }, { id: 'restart', label: 'RESTART' }, { id: 'upgrades', label: 'UPGRADES' }, { id: 'quit', label: 'QUIT TO TITLE' },
+          { id: 'resume', label: 'RESUME' }, { id: 'restart', label: 'RESTART' }, { id: 'upgrades', label: 'UPGRADES' },
+          { id: 'music_vol', label: 'MUSIC ' + app.save.volume.music + '%', toggle: true }, { id: 'sfx_vol', label: 'EFFECTS ' + app.save.volume.sfx + '%', toggle: true },
+          { id: 'quit', label: 'QUIT TO TITLE' },
         ];
         case 'victory':
           if (!app.finished) return [{ id: 'keep_going', label: 'KEEP GOING' }, { id: 'finish', label: 'FINISH' }, { id: 'home_base', label: 'HOME BASE' }];
@@ -274,9 +276,15 @@
     };
     app.cancelPress = () => { down = null; };
 
+    // Music and Effects volume, 0–100% in steps of 10; a click or Enter steps up and wraps.
+    app.setVolume = (k, dir) => {
+      const v = app.save.volume, n = v[k] + 10 * dir;
+      v[k] = dir > 0 && v[k] === 100 ? 0 : Math.max(0, Math.min(100, n));
+      persist(); if (opts.onVolume) opts.onVolume(Object.assign({}, v)); app.sound('toggle');
+    };
     app.toggleMute = () => { app.save.muted = !app.save.muted; persist(); if (opts.onMute) opts.onMute(app.save.muted); };
     app.start = (arena = app.choice.arena, difficulty = app.choice.difficulty) => {
-      if (!app.isOpen(okArena(arena))) return false;
+      if (!app.isOpen(okArena(arena))) { app.sound('deny'); return false; }
       app.choice = { arena: okArena(arena), difficulty: okDiff(difficulty) };
       app.runs++;
       app.runEnd = null; app.finished = false; app.victoryTicks = 0;
@@ -319,7 +327,7 @@
       hazardLine();
     }
     function toggleCurse() {
-      if (app.hasCurses() && PR.toggleCurse(app.save, app.curse)) { persist(); app.sound('menuMove'); }
+      if (app.hasCurses() && PR.toggleCurse(app.save, app.curse)) { persist(); app.sound('toggle'); }
     }
     function openHome() {
       if (app.screen === 'victory' && !app.finished) { endRun(true); app.finished = true; }
@@ -356,20 +364,20 @@
       }
       if (app.screen === 'home_base' && inWear() && id.startsWith('cosmetic_')) {
         const it = app.items().find((x) => x.id === id);
-        if (it && CO.toggle(app.save, it.cosmetic)) { persist(); app.sound('menuMove'); }
+        if (it && CO.toggle(app.save, it.cosmetic)) { persist(); app.sound('toggle'); }
         return;
       }
       if (app.screen === 'home_base' && app.tab === 'loadout') {
         const c = LOADOUT.find((x) => x.id === id);
-        if (c) { if (PR.equip(app.save, c.choice, c.slot)) { persist(); app.sound('menuMove'); } return; }
+        if (c) { if (PR.equip(app.save, c.choice, c.slot)) { persist(); app.sound('menuMove'); } else app.sound('deny'); return; }
       }
       if (app.screen === 'home_base' && inTrades() && id.startsWith('trade_')) {
         const it = app.items().find((x) => x.id === id);
-        if (it && CO.buy(app.save, it.trade)) { persist(); app.sound('purchase'); app.sel = indexOf(id); }
+        if (it && CO.buy(app.save, it.trade)) { persist(); app.sound('purchase'); app.sel = indexOf(id); } else app.sound('deny');
         return;
       }
       if (app.screen === 'home_base' && id.startsWith('table_')) {
-        if (M.Variety.buyTable(app.save, id.slice(6))) { persist(); app.sound('purchase'); }
+        if (M.Variety.buyTable(app.save, id.slice(6))) { persist(); app.sound('purchase'); } else app.sound('deny');
         return;
       }
       switch (id) {
@@ -385,10 +393,10 @@
             app.loadoutReveal = reveal(app.lsection); app.sound('menuMove'); }
           app.sel = firstRow(); break;
         case 'trades':
-          if (app.tab !== 'trades') { app.tab = 'trades'; app.journalReveal = false; app.loadoutReveal = false; app.section = 'advancements'; app.page = 1; app.tradesReveal = reveal('trades'); app.sound('menuMove'); }
+          if (app.tab !== 'trades') { app.tab = 'trades'; app.journalReveal = false; app.loadoutReveal = false; app.section = 'advancements'; app.page = 1; app.tradesReveal = reveal('trades'); app.sound('tab'); }
           app.sel = firstRow(); break;
         case 'journal':
-          if (app.tab !== 'journal') { app.tab = 'journal'; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.page = 1; app.journalReveal = reveal('journal'); app.sound('menuMove'); }
+          if (app.tab !== 'journal') { app.tab = 'journal'; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.page = 1; app.journalReveal = reveal('journal'); app.sound('tab'); }
           app.sel = firstRow(); break;
         case 'section_label': stepSection(1); break;
         case 'journal_prev': case 'trades_prev': case 'cosmetics_prev': turnPage(-1); break;
@@ -400,7 +408,7 @@
           break;
         }
         case 'vitality': case 'recovery': case 'reach': case 'focus':
-          if (PR.buy(app.save, id)) { persist(); app.sound('purchase'); }
+          if (PR.buy(app.save, id)) { persist(); app.sound('purchase'); } else app.sound('deny');
           break;
         case 'reset_beacon':
           if (PR.resetBeacon(app.save) > 0) { persist(); app.sound('menuMove'); }
@@ -427,6 +435,8 @@
         case 'upgrades': go('upgrades'); break;
         case 'back': if (app.screen === 'upgrades') go('pause', 2); else if (app.screen === 'home_base') closeHome(); else { const from = app.screen; go('title', 0); if (from !== 'arenas') app.sel = indexOf('controls'); } break;
         case 'sound': app.toggleMute(); break;
+        case 'music_vol': app.setVolume('music', app.volDir || 1); break;
+        case 'sfx_vol': app.setVolume('sfx', app.volDir || 1); break;
         case 'fullscreen': app.onFullscreen(); break;
         case 'resume': app.resume(); break;
         case 'title': app.toTitle(); break;
@@ -557,7 +567,7 @@
         const row = app.screen === 'victory' || app.screen === 'enchant' || app.screen === 'reset_confirm' || (app.screen === 'gameover' && !!app.runEnd);
         if (act === 'up' || (row && act === 'left')) { app.sel = (app.sel - 1 + items.length) % items.length; app.sound('menuMove'); }
         else if (act === 'down' || (row && act === 'right')) { app.sel = (app.sel + 1) % items.length; app.sound('menuMove'); }
-        else if ((act === 'left' || act === 'right') && items[app.sel].toggle) activate(items[app.sel].id);
+        else if ((act === 'left' || act === 'right') && items[app.sel].toggle) { app.volDir = act === 'left' ? -1 : 1; activate(items[app.sel].id); app.volDir = 0; }
         else if (M.Input.CONFIRM.has(k)) { activate(items[app.sel].id, held.has(k) ? k : null); break; }
         else if (k === 'Escape' || (app.screen === 'pause' && k === 'KeyP')) {
           if (app.screen === 'controls') { go('title'); app.sel = indexOf('controls'); }

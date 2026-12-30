@@ -24,6 +24,27 @@
     return out;
   }
   const ORDER = Object.keys(BASE).sort((a, b) => BASE[a].slot - BASE[b].slot);
+  // MY8 hotbar: display order follows unlock order; internal slot keys keep their meaning.
+  const HOTBAR = Object.freeze(['bow', 'sword', 'potion', 'crossbow', 'dispenser', 'tnt']);
+  const hotbarPos = (w) => HOTBAR.indexOf(w) + 1;
+  // Mouse wheel: accumulates deltaY (pixels; lines are scaled by the caller) and returns whole notches, at most one per 80 ms.
+  function createWheel(o = {}) {
+    const notch = o.notch || 100, gap = o.gapMs || 80;
+    let acc = 0, last = -Infinity;
+    return {
+      add(deltaY, mode, now) {
+        const px = mode === 1 ? deltaY * 33 : mode === 2 ? deltaY * 400 : deltaY;
+        if (Math.sign(px) !== Math.sign(acc)) acc = 0;
+        acc += px;
+        if (Math.abs(acc) < notch * 0.5 && Math.abs(px) < notch * 0.5) return 0;
+        if (now - last < gap) { acc = 0; return 0; }
+        const step = Math.sign(acc);
+        acc = 0; last = now;
+        return step;
+      },
+      reset() { acc = 0; },
+    };
+  }
   const UPGRADE_NAMES = { fasterFire: 'FASTER FIRE', moreDamage: 'MORE DAMAGE', moreAmmo: 'MORE AMMO', multishot: 'MULTISHOT', biggerBlast: 'BIGGER BLAST',
     lingeringSplash: 'LINGERING SPLASH', quickDispense: 'QUICK DISPENSE' };
   // §2.8 and §2.13 milestones as one ordered list.
@@ -90,7 +111,7 @@
   }
 
   function cycle(game, step) {
-    const list = ORDER.filter((w) => usable(game, w));
+    const list = HOTBAR.filter((w) => usable(game, w));
     const i = list.indexOf(game.hero.weapon);
     return select(game, list[(i + step + list.length) % list.length]);
   }
@@ -292,7 +313,7 @@
 
   const milestoneName = (ms, game) => (ms.weapon ? of(game, ms.weapon).name.toUpperCase() : UPGRADE_NAMES[ms.upgrade]);
   const nextMilestone = (game) => MILESTONES.find((ms) => !game.score.reached.includes(ms.at)) || null;
-  M.Weapons = { VARIANTS, of, variantOf, variants, WEAPONS, ORDER, base, MILESTONES, milestoneName, nextMilestone, updateProjectiles, rayCircle, stats, maxAmmo, usable, limitedOwned, createInventory,
+  M.Weapons = { HOTBAR, hotbarPos, createWheel, VARIANTS, of, variantOf, variants, WEAPONS, ORDER, base, MILESTONES, milestoneName, nextMilestone, updateProjectiles, rayCircle, stats, maxAmmo, usable, limitedOwned, createInventory,
     grant, select, cycle, useAmmo, applyUpgrade, inArc };
 
   if (isNode) module.exports = M;

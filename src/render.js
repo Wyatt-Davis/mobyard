@@ -13,13 +13,29 @@
     return c;
   }
 
-  function loadImage(file) {
+  function loadImage(file, retry) {
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
       img.onerror = () => reject(new Error('Could not load ' + file));
-      img.src = 'art/' + file;
+      img.src = 'art/' + file + (retry ? '?retry=1' : '');
     });
+  }
+  // A failed image is retried once after 500 ms, then left for a fallback.
+  async function loadOnce(file) {
+    try { return await loadImage(file); } catch (e) {
+      await new Promise((ok) => setTimeout(ok, 500));
+      try { return await loadImage(file, true); } catch (e2) { console.warn('Mobyard: ' + e2.message + ', using a fallback'); return null; }
+    }
+  }
+  // Fallback for a missing image: a loaded sibling frame or facing of the same size, else a blank of its size.
+  function fallbackFor(file, asset, images) {
+    const dir = file.slice(0, file.lastIndexOf('/') + 1), stem = file.slice(dir.length).replace(/(_[a-z0-9]+)?.png$/i, '');
+    const fs = (asset && asset.frame_size) || {}, w = fs.w, h = fs.h;
+    const sib = Object.keys(images).find((f) => images[f] && f.startsWith(dir + stem) && f !== file && (!w || images[f].width === w));
+    if (sib) return images[sib];
+    const c = makeCanvas(Math.max(1, w || 1), Math.max(1, h || 1));
+    return c;
   }
 
   // Cosmetic overlays are decoded from src/cosmetic-art.js when a hero first wears them.
@@ -28,11 +44,14 @@
     const art = M.ART;
     const images = {};
     const pngs = art.assets.filter((a) => a.file.endsWith('.png') && !lazy(a.file));
-    await Promise.all(pngs.map(async (a) => { images[a.file] = await loadImage(a.file); }));
+    await Promise.all(pngs.map(async (a) => { images[a.file] = await loadOnce(a.file); }));
+    for (const a of pngs) if (!images[a.file]) images[a.file] = fallbackFor(a.file, a, images);
     await Promise.all(art.fonts.map(async (f) => {
-      const face = new FontFace(f.family, 'url(art/' + f.file + ')', { weight: String(f.weight) });
-      await face.load();
-      document.fonts.add(face);
+      try {
+        const face = new FontFace(f.family, 'url(art/' + f.file + ')', { weight: String(f.weight) });
+        await face.load();
+        document.fonts.add(face);
+      } catch (e) { console.warn('Mobyard: font ' + f.file + ' did not load, using a fallback font'); }
     }));
     return images;
   }
@@ -99,6 +118,7 @@
     const spark = art.hit_spark ? sprite(art.hit_spark.file, art.hit_spark) : null;
     const tntS = sprite(art.tnt.tnt.file, art.tnt.tnt), tntLit = sprite(art.tnt.tnt_lit.file, art.tnt.tnt_lit);
     const pickupS = {};
+    const bobPhase = new WeakMap();
     for (const k of ['sword', 'crossbow', 'tnt', 'ammo']) pickupS[k] = sprite(art.pickups[k].file, art.pickups[k]);
     pickupS.apple = sprite(art.pickups.golden_apple.file, art.pickups.golden_apple);
     for (const k of ['potion', 'dispenser']) pickupS[k] = sprite(art.pickups_a7[k].file, art.pickups_a7[k]);
@@ -588,7 +608,9 @@
         if (M.Pickups.blinking(p) && Math.floor(p.age / 8) % 2 === 1) continue;
         const wk = p.kind === 'weapon' ? (M.Weapons.variantOf(game, p.weapon) || p.weapon) : null;
         const s = p.kind === 'chest' ? chestF[p.age % chestCycle < chestT[0] ? 0 : 1] : wk ? skinS(look, wk, pickupS[wk]) : pickupS[p.kind];
-        actors.push({ s, x: p.x, y: p.y, order: -1 });
+        let ph = bobPhase.get(p);
+        if (ph === undefined) { ph = Math.random() * 2 * Math.PI; bobPhase.set(p, ph); }
+        actors.push({ s: Object.assign({}, s, { h: (s.h || 0) + M.Pickups.bob(p.age / E.tickHz, ph) }), x: p.x, y: p.y, order: -1 });
       }
       for (const p of game.projectiles) {
         if (p.kind === 'skull') { actors.push({ s: skulls[p.dir], x: p.x, y: p.y, order: 2 }); continue; }
@@ -679,7 +701,7 @@
     function drawHotbar(game, x, y) {
       const p = H9.hotbar;
       g2.drawImage(images[p.file], x, y);
-      for (const s of p.slots) {
+      for (const s of M.Hud.hotbarSlots(p)) {
         const st = M.Hud.slotState(game, s.weapon), ss = p.slot_states[st];
         g2.drawImage(images[ss.file], x + s.x, y + s.y);
         const va = variantArt(game, s.weapon), ic = va ? va.hotbar_icon : s.icon;
@@ -1080,7 +1102,7 @@
           continue;
         }
         if (e.type === 'mastery_row') {
-          const S = A30.mastery, R = M.UI.masteryRow(s, S.pages[v.page - 1][e.slot], sel === e.id), st = S.row_states[R.state];
+          const S = A30.mastery, R = M.UI.masteryRow(s, M.UI.masteryPages()[v.page - 1][e.slot], sel === e.id), st = S.row_states[R.state];
           q30(st.piece, e.x, e.y);
           const ic = A30.pieces[R.icon].frame_size, bx = e.icon.box;
           q30(R.icon, e.icon.x + Math.floor((bx.w - ic.w) / 2), e.icon.y + Math.floor((bx.h - ic.h) / 2));
@@ -1326,7 +1348,7 @@
       } else if (app.screen === 'upgrades') {
         drawUpgrades(app);
       } else if (app.screen === 'pause') {
-        const b = box(220, 200);
+        const b = box(220, 260);
         text('PAUSED', cx, b.y + 18, 'ps', 16, GOLD, 'center');
         menu(app, cx);
       } else if (app.screen === 'home_base' || app.screen === 'reset_confirm') {

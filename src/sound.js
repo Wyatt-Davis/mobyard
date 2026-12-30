@@ -65,13 +65,100 @@
     return typeof e === 'function' ? e(d) : e || null;
   }
 
+  // R20 audio keys (AUDIO_AUDIT.md) for each game event. Each entry: [key, playbackRate].
+  const VOICE = { zombie: ['mob.zombie', 1], skeleton: ['mob.skeleton', 1], spider: ['mob.spider', 1], ravager: ['mob.ravager', 1],
+    zombified_piglin: ['mob.piglin', 1], magma_cube: ['mob.slime', 0.8], blaze: ['mob.blaze', 1], hoglin: ['mob.hoglin', 1], wither: ['mob.wither', 1],
+    enderman: ['mob.enderman', 1], endermite: ['mob.slime', 1.6], shulker: ['mob.shulker', 1], phantom: ['mob.phantom', 1], ender_dragon: ['mob.dragon', 1],
+    drowned: ['mob.zombie', 0.85], pufferfish: ['mob.puffer', 1], guardian: ['mob.guardian', 1], zombie_nautilus: ['mob.nautilus', 1], elder_guardian: ['mob.guardian', 0.7] };
+  const SHOOT = { bow: 'sfx.bow', sword: 'sfx.sword', crossbow: 'sfx.crossbow', mace: 'sfx.mace', trident: 'sfx.trident' };
+  const STATUS = { poison: 'sfx.poison', slowness: 'sfx.slow', fire: 'sfx.burn' };
+  const BOSS = { wither: ['sfx.witherShoot'], elder: ['sfx.beam'], dragon: ['sfx.dragonBreath'] };
+  const UI = { menuMove: 'ui.move', toggle: 'ui.toggle', tab: 'ui.tab', deny: 'ui.deny', notice: 'ui.notice', medal: 'ui.medal', purchase: 'ui.purchase', enchantPick: 'sfx.enchant', victory: 'music.victory', gameOver: 'music.gameOver' };
+  // The synth key each audio key falls back to when its file is missing.
+  const FALLBACK = { 'sfx.bow': 'bow', 'sfx.sword': 'sword', 'sfx.crossbow': 'crossbow', 'sfx.tntPlace': 'tnt', 'sfx.potionThrow': 'potion', 'sfx.glassBreak': 'potionSplash',
+    'sfx.dispenserPlace': 'dispenser', 'sfx.dispenserShot': 'dispenserShot', 'sfx.mace': 'mace', 'sfx.trident': 'trident', 'sfx.windCharge': 'windCharge', 'sfx.windBurst': 'windBurst',
+    'sfx.hit': 'hit', 'sfx.poof': 'mobDeath', 'sfx.heroHurt': 'heroHurt', 'sfx.explosion': 'explosion', 'sfx.hiss': 'creeperHiss', 'mob.ravager': 'ravagerRoar',
+    'sfx.witherShoot': 'witherAttack', 'sfx.beam': 'elderAttack', 'sfx.dragonBreath': 'dragonAttack', 'sfx.elite': 'elite', 'sfx.pickup': 'pickup', 'sfx.emerald': 'pickup',
+    'sfx.chestOpen': 'chest', 'sfx.unlock': 'weaponUnlock', 'sfx.levelUp': 'upgrade', 'sfx.teleport': 'pearl', 'sfx.waveStart': 'waveStart', 'sfx.waveClear': 'waveClear',
+    'music.victory': 'victory', 'music.gameOver': 'gameOver', 'ui.move': 'menuMove', 'ui.toggle': 'menuMove', 'ui.tab': 'menuMove', 'ui.purchase': 'purchase', 'sfx.fireball': 'bow', 'sfx.shulkerShot': 'bow', 'sfx.enchant': 'enchantPick' };
+  const mobKind = (game, d) => { const m = game && game.mobs && game.mobs.find((q) => q.id === d.id); return (m && m.kind) || d.type || null; };
+  // Every audio key an event plays, as [key, rate] pairs.
+  function route(type, d = {}, game = null) {
+    const v = (w) => (game ? M.Weapons.variantOf(game, w) : null);
+    const voice = (k) => (VOICE[k] ? [VOICE[k]] : []);
+    switch (type) {
+      case 'shoot': { if (d.weapon === 'tnt' || d.weapon === 'potion' || d.weapon === 'dispenser') return []; const k = SHOOT[v(d.weapon) || d.weapon]; return k ? [[k, 1]] : []; }
+      case 'tntPlaced': return [['sfx.tntPlace', 1]];
+      case 'tntLit': return [['sfx.fuse', 1]];
+      case 'potionThrown': return [[v('potion') === 'windCharge' ? 'sfx.windCharge' : 'sfx.potionThrow', 1]];
+      case 'potionSplash': return [[v('potion') === 'windCharge' ? 'sfx.windBurst' : 'sfx.glassBreak', 1]];
+      case 'dispenserPlaced': return [['sfx.dispenserPlace', 1]];
+      case 'dispenserShot': return [['sfx.dispenserShot', 1]];
+      case 'dispenserHit': return [['sfx.blockHit', 1]];
+      case 'dispenserRemoved': return [['sfx.blockBreak', 1]];
+      case 'tridentReturn': return [['sfx.tridentReturn', 1]];
+      case 'projectileStop': return d.reason === 'block' ? [['sfx.arrowThud', 1]] : [];
+      case 'mobHit': return [['sfx.hit', 1]];
+      case 'mobKilled': { const k = mobKind(game, d); return [['sfx.poof', 1]].concat(k === 'creeper' ? [] : voice(k)); }
+      case 'heroHurt': return [['sfx.heroHurt', 1]];
+      case 'explosion': return [['sfx.explosion', 1]];
+      case 'fuseStart': return [['sfx.hiss', 1]];
+      case 'skeletonShoot': { const k = mobKind(game, d); return k === 'blaze' ? [['sfx.fireball', 1]] : k === 'shulker' ? [['sfx.shulkerShot', 1]] : [['sfx.bow', 0.9]]; }
+      case 'spawn': { const k = mobKind(game, d); if (d.type === 'ravager') return voice(k); return (k === 'zombie' || k === 'drowned') && ((d.id * 2654435761) >>> 0) % 4 === 0 ? voice(k).concat(k === 'drowned' ? [['sfx.splash', 1]] : []) : []; }
+      case 'ravagerRoar': return [['mob.ravager', 1]];
+      case 'teleport': return [['sfx.teleport', 1]];
+      case 'chargeWindup': return [['sfx.chargeWindup', 1]];
+      case 'chargeStart': return [['sfx.whoosh', 1]];
+      case 'bossWindup': return [['sfx.bossWindup', 1]];
+      case 'bossAttack': return (BOSS[d.pattern] || []).map((k) => [k, 1]);
+      case 'elite': return [['sfx.elite', 1]];
+      case 'status': return STATUS[d.kind] ? [[STATUS[d.kind], 1]] : [];
+      case 'regen': return [['sfx.heal', 1]];
+      case 'drop': return [['sfx.drop', 1]];
+      case 'pickup': return d.kind === 'weapon' ? [['sfx.unlock', 1]] : d.kind === 'chest' ? [] : [[d.kind === 'emerald' ? 'sfx.emerald' : 'sfx.pickup', 1]];
+      case 'chestSpawned': return [['sfx.chestAppear', 1]];
+      case 'chest': return [['sfx.chestOpen', 1]];
+      case 'weaponDropped': return [['sfx.weaponDrop', 1]];
+      case 'weaponSelected': return [['ui.select', 1]];
+      case 'upgrade': return [['sfx.levelUp', 1]];
+      case 'pearl': return [['sfx.teleport', 1]];
+      case 'waveStart': return [['sfx.waveStart', 1]];
+      case 'waveClear': return [['sfx.waveClear', 1]];
+      case 'enchantOffer': return [['sfx.enchantOffer', 1]];
+      case 'gameOver': return [['music.gameOver', 1]];
+      default: return [];
+    }
+  }
+  // The legacy synth name for a key, used as its log name and fallback.
+  const synthOf = (key) => FALLBACK[key] || null;
+  const COMBAT = /^(sfx\.(bow|sword|crossbow|mace|trident|hit|poof|arrowThud|dispenserShot|explosion)|mob\.)/;
+  // Which music track fits the app right now.
+  function musicFor(app) {
+    if (!app) return null;
+    const s = app.screen;
+    if (s === 'victory' || s === 'gameover') return null;
+    if (s === 'home_base' || s === 'reset_confirm') return 'music.home';
+    const g = app.game && app.game();
+    if (g && (s === 'playing' || s === 'pause' || s === 'enchant' || s === 'upgrades')) {
+      if (M.Hud && M.Hud.boss(g)) return 'music.boss';
+      return 'music.' + ({ heavy: 'cover' }[g.arenaId] || g.arenaId);
+    }
+    return 'music.menu';
+  }
+
   function createSound(opts = {}) {
     const now = opts.now || (() => performance.now());
     const makeCtx = opts.createContext || (() => {
       const C = globalThis.AudioContext || globalThis.webkitAudioContext;
       return C ? new C() : null;
     });
-    const s = { ctx: null, master: null, muted: !!opts.muted, started: false, voices: [], last: {}, log: [], noise: null };
+    const fetcher = opts.fetch || ((u) => globalThis.fetch(u));
+    const base = opts.base || 'audio/';
+    const warn = opts.warn || ((m) => { try { console.warn(m); } catch (e) { /* none */ } });
+    const rand = opts.random || Math.random;
+    const s = { ctx: null, master: null, sfxGain: null, musicGain: null, muted: !!opts.muted, started: false, voices: [], last: {}, log: [], noise: null,
+      volume: { music: 70, sfx: 100 }, manifest: null, manifestState: 'idle', raw: {}, buffers: {}, failed: {}, music: null, track: null, want: null };
+    const gainOf = (k) => s.volume[k] / 100;
     s.start = () => {
       if (s.started) { if (s.ctx && s.ctx.state === 'suspended' && s.ctx.resume) s.ctx.resume().catch(() => {}); return; }
       s.started = true;
@@ -80,32 +167,85 @@
       s.master = s.ctx.createGain();
       s.master.gain.value = s.muted ? 0 : 0.35;
       s.master.connect(s.ctx.destination);
+      s.sfxGain = s.ctx.createGain(); s.sfxGain.gain.value = gainOf('sfx'); s.sfxGain.connect(s.master);
+      s.musicGain = s.ctx.createGain(); s.musicGain.gain.value = gainOf('music') * 2; s.musicGain.connect(s.master);
       const len = Math.floor(s.ctx.sampleRate);
       s.noise = s.ctx.createBuffer(1, len, s.ctx.sampleRate);
       const ch = s.noise.getChannelData(0);
       let seed = 0x1234567;
       for (let i = 0; i < len; i++) { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; ch[i] = seed / 2147483648 - 1; }
       if (s.ctx.state === 'suspended' && s.ctx.resume) s.ctx.resume().catch(() => {});
+      for (const k of Object.keys(s.raw)) decode(k);
     };
     s.setMuted = (m) => {
       s.muted = !!m;
       if (s.master) s.master.gain.value = s.muted ? 0 : 0.35;
     };
+    s.setVolume = (v) => {
+      for (const k of ['music', 'sfx']) if (v && Number.isFinite(v[k])) s.volume[k] = Math.max(0, Math.min(100, v[k]));
+      if (s.sfxGain) s.sfxGain.gain.value = gainOf('sfx');
+      if (s.musicGain) s.musicGain.gain.value = gainOf('music') * 2;
+    };
     s.output = () => (s.master ? s.master.gain.value : 0);
-    s.play = (name) => {
-      if (!SOUNDS[name] || !s.started || s.muted) return false;
+
+    // Manifest and files load in the background after the game starts; nothing awaits them.
+    async function get(url, retry = true) {
+      try { const r = await fetcher(url); if (!r || !r.ok) throw new Error('HTTP ' + (r ? r.status : '?')); return r; }
+      catch (e) { if (!retry) throw e; await new Promise((ok) => setTimeout(ok, opts.retryMs === undefined ? 500 : opts.retryMs)); return get(url + (url.includes('?') ? '&' : '?') + 'retry=1', false); }
+    }
+    s.load = async () => {
+      s.manifestState = 'loading';
+      try {
+        const r = await get(base + 'manifest.json');
+        const m = await r.json();
+        if (!m || typeof m.files !== 'object') throw new Error('bad manifest');
+        s.manifest = m; s.manifestState = 'ready';
+      } catch (e) { s.manifestState = 'missing'; warn('Mobyard audio: no manifest, using fallback sounds (' + e.message + ')'); return s; }
+      const keys = Object.keys(s.manifest.files);
+      let i = 0;
+      const worker = async () => {
+        while (i < keys.length) {
+          const k = keys[i++], f = s.manifest.files[k];
+          try { const r = await get(f.file.startsWith('audio/') ? base + f.file.slice(6) : base + f.file); s.raw[k] = await r.arrayBuffer(); decode(k); }
+          catch (e) { s.failed[k] = e.message; warn('Mobyard audio: ' + k + ' falls back (' + e.message + ')'); }
+        }
+      };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+      return s;
+    };
+    function decode(k) {
+      if (!s.ctx || !s.raw[k] || s.buffers[k]) return;
+      const data = s.raw[k]; delete s.raw[k];
+      const done = (b) => { s.buffers[k] = b; if (s.want === k && !s.music) s.setMusic(k, true); };
+      const fail = (e) => { s.failed[k] = 'decode'; warn('Mobyard audio: ' + k + ' did not decode, falls back'); };
+      try { const p = s.ctx.decodeAudioData(data, done, fail); if (p && p.catch) p.catch(fail); } catch (e) { fail(e); }
+    }
+    s.has = (k) => !!s.buffers[k];
+
+    s.play = (name, rate = 1) => {
+      const key = name, file = s.buffers[key], synth = SOUNDS[name] ? name : synthOf(name);
+      const logName = synth || key;
+      if ((!file && !synth) || !s.started || s.muted) return false;
       const t = now();
       s.voices = s.voices.filter((v) => v > t);
       if (s.voices.length >= MAX_VOICES) return false;
-      if (s.last[name] !== undefined && t - s.last[name] < MIN_GAP_MS) return false;
-      s.last[name] = t;
-      s.voices.push(t + duration(name) * 1000);
-      s.log.push({ name, t: Math.round(t) });
+      if (s.last[key] !== undefined && t - s.last[key] < MIN_GAP_MS) return false;
+      s.last[key] = t;
+      const r = COMBAT.test(key) ? rate * (0.95 + rand() * 0.1) : rate;
+      s.voices.push(t + (file ? file.duration / r : duration(synth)) * 1000);
+      s.log.push({ name: logName, key: key.includes('.') ? key : null, src: file ? 'file' : 'synth', t: Math.round(t) });
       if (s.log.length > 200) s.log.shift();
-      if (s.ctx) synth(name);
+      if (s.ctx) { if (file) playBuffer(file, r, s.sfxGain, (s.manifest.files[key] || {}).volume); else synth && synthNote(synth); }
       return true;
     };
-    function synth(name) {
+    function playBuffer(buf, rate, out, vol, loop) {
+      const c = s.ctx, src = c.createBufferSource(), g = c.createGain();
+      src.buffer = buf; src.playbackRate.value = rate; src.loop = !!loop;
+      g.gain.value = vol === undefined ? 1 : vol;
+      src.connect(g); g.connect(out); src.start();
+      return { src, g };
+    }
+    function synthNote(name) {
       const c = s.ctx, t0 = c.currentTime;
       for (const [wave, f0, f1, len, vol, delay = 0] of SOUNDS[name]) {
         const a = t0 + delay, b = a + len;
@@ -113,7 +253,7 @@
         g.gain.setValueAtTime(0.0001, a);
         g.gain.exponentialRampToValueAtTime(vol, a + Math.min(0.01, len / 4));
         g.gain.exponentialRampToValueAtTime(0.0001, b);
-        g.connect(s.master);
+        g.connect(s.sfxGain || s.master);
         let src;
         if (wave === 'noise') {
           src = c.createBufferSource();
@@ -134,11 +274,60 @@
         src.stop(b + 0.02);
       }
     }
-    s.attach = (game) => game.on((type, d) => { const n = soundFor(type, d, game); if (n) s.play(n); });
-    s.snapshot = () => ({ started: s.started, muted: s.muted, output: s.output(), voices: s.voices.filter((v) => v > now()).length, log: s.log.map((e) => Object.assign({}, e)) });
+    // One music track at a time with a 0.8 s crossfade; a missing track is silence.
+    const FADE = 0.8;
+    function stopMusic() {
+      if (!s.music) return;
+      const m = s.music, c = s.ctx;
+      try { m.g.gain.setValueAtTime(m.g.gain.value, c.currentTime); m.g.gain.linearRampToValueAtTime(0, c.currentTime + FADE); m.src.stop(c.currentTime + FADE + 0.05); } catch (e) { /* stopped */ }
+      s.music = null;
+    }
+    s.setMusic = (key, force) => {
+      if (key === s.want && !force) return;
+      s.want = key; s.track = key;
+      if (s.ctx) stopMusic();
+      if (!key || !s.ctx || !s.buffers[key]) return;
+      const vol = (s.manifest.files[key] || {}).volume;
+      const m = playBuffer(s.buffers[key], 1, s.musicGain, 0, true), target = vol === undefined ? 1 : vol;
+      m.g.gain.setValueAtTime(0, s.ctx.currentTime); m.g.gain.linearRampToValueAtTime(target, s.ctx.currentTime + FADE);
+      s.music = m;
+    };
+    // Victory and Game Over: stop the loop and play the jingle once.
+    s.jingle = (key) => { s.want = null; s.track = key; if (s.ctx) stopMusic(); return s.play(key); };
+    s.event = (type, d, game) => {
+      if (type === 'gameOver') { s.jingle('music.gameOver'); return; }
+      for (const [k, r] of route(type, d, game)) s.play(k, r);
+    };
+    s.ui = (name) => { const k = UI[name] || name; if (k === 'music.victory') s.jingle(k); else s.play(k); };
+    s.attach = (game) => game.on((type, d) => s.event(type, d, game));
+    // Screen changes in the menus: pause, back to the title, or a confirm.
+    s.follow = (app) => {
+      const scr = app && app.screen, prev = s.lastScreen;
+      s.lastScreen = scr;
+      if (prev && scr !== prev && prev !== 'playing') s.play(scr === 'pause' ? 'ui.pause' : scr === 'title' ? 'ui.back' : scr === 'playing' && prev === 'pause' ? 'ui.back' : 'ui.confirm');
+      else if (prev === 'playing' && scr === 'pause') s.play('ui.pause');
+      s.watch(app);
+      s.setMusic(musicFor(app));
+    };
+    // Medals earned, advancements, run-end unlock rows and in-game unlock notices (AUDIO_AUDIT 77, 78).
+    // Repeats inside 50 ms are dropped by play's same-sound gap.
+    const UNLOCK_TEXT = /UNLOCK|ADVANCEMENT|NEW /;
+    s.watch = (app) => {
+      if (!app || !app.save) return;
+      const sv = app.save, medals = Object.values(sv.medals || {}).reduce((a, b) => a + (+b || 0), 0);
+      const adv = (sv.advancements || []).length, end = app.runEnd || null;
+      const g = typeof app.game === 'function' ? app.game() : null, notes = g && g.notices ? g.notices : null;
+      const w = s.watched, n = notes ? notes.length : 0;
+      s.watched = { medals, adv, end, notes, n };
+      if (!w) return;
+      if (medals > w.medals) s.play('ui.medal');
+      if (adv > w.adv || (end && end !== w.end && end.unlocks && end.unlocks.length)) s.play('ui.notice');
+      if (notes && notes === w.notes && n > w.n && notes.slice(w.n).some((t) => UNLOCK_TEXT.test(String(t)))) s.play('ui.notice');
+    };
+    s.snapshot = () => ({ started: s.started, muted: s.muted, output: s.output(), voices: s.voices.filter((v) => v > now()).length, volume: Object.assign({}, s.volume),
+      manifest: s.manifestState, loaded: Object.keys(s.buffers).sort(), failed: Object.keys(s.failed).sort(), track: s.track, music: !!s.music, log: s.log.map((e) => Object.assign({}, e)) });
     return s;
   }
-
-  M.Sound = { SOUNDS, EVENTS, soundFor, createSound, MAX_VOICES, MIN_GAP_MS, duration };
+  M.Sound = { SOUNDS, EVENTS, soundFor, route, musicFor, FALLBACK, VOICE, UI, createSound, MAX_VOICES, MIN_GAP_MS, duration };
   if (isNode) module.exports = M;
 })();
