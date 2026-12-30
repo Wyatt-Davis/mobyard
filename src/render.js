@@ -122,8 +122,13 @@
     for (const k of ['sword', 'crossbow', 'tnt', 'ammo']) pickupS[k] = sprite(art.pickups[k].file, art.pickups[k]);
     pickupS.apple = sprite(art.pickups.golden_apple.file, art.pickups.golden_apple);
     for (const k of ['potion', 'dispenser']) pickupS[k] = sprite(art.pickups_a7[k].file, art.pickups_a7[k]);
-    const chestF = art.chest.frames.map((f) => sprite(f, art.chest));
-    const chestT = art.chest.frame_durations_s.map((s) => M.ticks(s));
+    // MY-89: pre-scaled pickup sprites, drawn 1:1. The skin files are already tinted.
+    const A41 = art.pickups_a41;
+    for (const [k, e] of Object.entries(A41.pickups)) pickupS[k] = sprite(e.file, e);
+    const skinPickupS = {};
+    for (const [id, e] of Object.entries(A41.skins)) skinPickupS[id] = sprite(e.file, e);
+    const chestF = A41.chest.frames.map((f) => sprite(f, A41.chest));
+    const chestT = A41.chest.frame_durations_s.map((s) => M.ticks(s));
     const chestCycle = chestT.reduce((a, b) => a + b, 0);
     const scorchS = sprite(art.scorch.file, art.scorch);
     const PJ = art.potion.projectile;
@@ -325,7 +330,7 @@
       const key = font + '|' + size + '|' + color + '|' + str;
       let b = textCache.get(key);
       if (b) return b;
-      const css = (font === 'skb' ? '700 ' : '400 ') + size + 'px "' + (font === 'ps' ? 'Press Start 2P' : 'Silkscreen') + '"';
+      const css = (font === 'skb' ? '700 ' : '400 ') + size + 'px "' + (font === 'ps' ? 'Mobyard Press' : 'Mobyard Silk') + '"';
       const probe = makeCanvas(1, 1).getContext('2d');
       probe.font = css;
       const adv = Math.round(probe.measureText(str).width);
@@ -372,7 +377,7 @@
 
     // Text placed by the art manifest's glyph box (1 px padding around the glyphs).
     function glyph(str, x, y, t) {
-      const font = t.font.includes('PressStart') ? 'ps' : 'skb';
+      const font = t.font.includes('MobyardPress') ? 'ps' : 'skb';
       const b = textBitmap(str, font, t.size, t.color);
       const left = t.align === 'center' ? x - Math.floor((b.adv + 2) / 2) : t.align === 'right' ? x - (b.adv + 2) : x;
       const px = Math.round(left + 1), py = Math.round(y + 1 - b.top);
@@ -400,9 +405,9 @@
       g2.fillStyle = fill; g2.fillRect(x0 + 2, y0 + 2, w - 4, h - 4);
     }
 
-    function drawSprite(s, wx, wy) {
+    function drawSprite(s, wx, wy, to = ctx) {
       const p = M.project(wx, wy, s.h);
-      ctx.drawImage(s.img, Math.round(p.x - s.ax), Math.round(p.y - s.ay));
+      to.drawImage(s.img, Math.round(p.x - s.ax), Math.round(p.y - s.ay));
     }
     function drawShadow(img, wx, wy) {
       const p = M.project(wx, wy, 0);
@@ -543,6 +548,28 @@
       buildBackdrop();
     }
 
+    function pickupActors(game, look, actors) {
+      for (const p of game.pickups) {
+        if (M.Pickups.blinking(p) && Math.floor(p.age / 8) % 2 === 1) continue;
+        const wk = p.kind === 'weapon' ? (M.Weapons.variantOf(game, p.weapon) || p.weapon) : null;
+        const s = p.kind === 'chest' ? chestF[p.age % chestCycle < chestT[0] ? 0 : 1]
+          : wk && A41.pickups[wk] ? ((look && look.skins && skinPickupS[look.skins[slotWeapon(wk)]]) || pickupS[wk])
+          : wk ? skinS(look, wk, pickupS[wk]) : pickupS[p.kind];
+        let ph = bobPhase.get(p);
+        if (ph === undefined) { ph = Math.random() * 2 * Math.PI; bobPhase.set(p, ph); }
+        actors.push({ s: Object.assign({}, s, { h: (s.h || 0) + M.Pickups.bob(p.age / E.tickHz, ph) }), x: p.x, y: p.y, order: -1 });
+      }
+      return actors;
+    }
+    // The game's pickup path alone, onto a given context (used by tools/pixel-test.mjs).
+    function drawPickups(game, to) {
+      return pickupActors(game, game.look || null, []).map((a) => {
+        drawSprite(a.s, a.x, a.y, to);
+        const p = M.project(a.x, a.y, a.s.h);
+        return { file: a.s.file, x: Math.round(p.x - a.s.ax), y: Math.round(p.y - a.s.ay) };
+      });
+    }
+
     function drawGame(game) {
       const actors = [];
       const h = game.hero;
@@ -604,14 +631,7 @@
         const f = skinS(look, p.knockback ? 'windCharge' : 'potion', F[Math.floor(p.age / E.tickHz / PJ.frame_duration_s) % F.length]);
         actors.push({ s: Object.assign({}, f, { h: 12 * (1 - t) + 24 * 4 * t * (1 - t) }), x: p.x, y: p.y, shadow: smallShadow, order: 2 });
       }
-      for (const p of game.pickups) {
-        if (M.Pickups.blinking(p) && Math.floor(p.age / 8) % 2 === 1) continue;
-        const wk = p.kind === 'weapon' ? (M.Weapons.variantOf(game, p.weapon) || p.weapon) : null;
-        const s = p.kind === 'chest' ? chestF[p.age % chestCycle < chestT[0] ? 0 : 1] : wk ? skinS(look, wk, pickupS[wk]) : pickupS[p.kind];
-        let ph = bobPhase.get(p);
-        if (ph === undefined) { ph = Math.random() * 2 * Math.PI; bobPhase.set(p, ph); }
-        actors.push({ s: Object.assign({}, s, { h: (s.h || 0) + M.Pickups.bob(p.age / E.tickHz, ph) }), x: p.x, y: p.y, order: -1 });
-      }
+      pickupActors(game, look, actors);
       for (const p of game.projectiles) {
         if (p.kind === 'skull') { actors.push({ s: skulls[p.dir], x: p.x, y: p.y, order: 2 }); continue; }
         const sh = p.look && shots[p.look];
@@ -939,7 +959,7 @@
             g2.fillRect(ox + e.x - 2, oy + e.y - 2, e.w + 4, 2); g2.fillRect(ox + e.x - 2, oy + e.y + e.h, e.w + 4, 2);
             g2.fillRect(ox + e.x - 2, oy + e.y, 2, e.h); g2.fillRect(ox + e.x + e.w, oy + e.y, 2, e.h);
           }
-          glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
+          glyph(e.id === 'back' && app.arenaFrom === 'home_base' ? 'HOME BASE' : e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
         }
       }
       if (app.pearlReveal) {
@@ -1015,7 +1035,7 @@
         if (it.reward > 0) {
           const v = r.reward.value, s = '+' + it.reward, ic = r.reward.icon;
           glyph(s, ox + v.x, oy + v.y, v);
-          const b = textBitmap(s, v.font.includes('PressStart') ? 'ps' : 'skb', v.size, v.color);
+          const b = textBitmap(s, v.font.includes('MobyardPress') ? 'ps' : 'skb', v.size, v.color);
           g2.drawImage(p15(ic.piece), ox + v.x - (b.adv + 2) - ic.gap - A15.pieces[ic.piece].frame_size.w, oy + ic.y);
         }
       });
@@ -1041,18 +1061,44 @@
 
     const A16 = art.home_base_a16;
     const p16 = (k) => images[A16.pieces[k].file];
-    const A21 = art.enchant_table_a21;
-    const p21 = (k) => images[A21.pieces[k].file];
+    // MY-72: the shared buy button; b comes from M.UI.buyButton().
+    function drawBuy(b, x, y) {
+      g2.drawImage(images[art.home_a39.pieces[b.piece].file], x, y);
+      if (!b.live) return;
+      if (b.state !== 'buy') { text(b.text, x + b.w / 2, y + b.dy, 'skb', 8, b.color, 'center'); return; }
+      const gem = images[art.progression_a15.pieces.emerald_inline.file], cost = String(b.cost);
+      const w1 = textBitmap('BUY', 'skb', 8, b.color).w, w2 = textBitmap(cost, 'skb', 8, b.color).w;
+      const sx = x + Math.floor((b.w - (w1 + 6 + gem.width + 3 + w2)) / 2), gx = sx + w1 + 6;
+      text('BUY', sx, y + b.dy, 'skb', 8, b.color);
+      g2.drawImage(gem, gx, y + b.dy - 2);
+      text(cost, gx + gem.width + 3, y + b.dy, 'skb', 8, b.color);
+    }
     const A24 = art.journal_a24;
     const p24 = (k) => images[A24.pieces[k].file];
     function drawHome(app) {
       const ox = layout.arenaX, oy = layout.arenaY, PR = M.Progression, B = M.TUNING.progression.beacon, s = app.save;
-      const items = app.items(), sel = app.screen === 'home_base' && items[app.sel] ? items[app.sel].id : null;
+      const items = app.items(), menuOpen = app.screen === 'home_base' && !!app.settings;
+      const sel = app.screen === 'home_base' && !menuOpen && items[app.sel] ? items[app.sel].id : null;
       const EN = M.TUNING.progression.enchants;
       const v = { emeralds: s.emeralds, beacon_level: PR.level(s.beacon), beacon_spent: PR.spent(s.beacon), table_owned: s.enchants.length, table_cost: EN.tableCost, earned: (s.advancements || []).length, page: app.page || 1, pages: app.pages || 1 };
       const put = (k, x, y) => g2.drawImage(p16(k), ox + x, oy + y);
       const say = (t, str, color) => glyph(str, ox + t.x, oy + t.y, color ? Object.assign({}, t, { color }) : t);
+      const A39 = art.home_a39, q39 = (k, x, y) => g2.drawImage(images[A39.pieces[k].file], ox + x, oy + y);
+      const rect = (x, y, w, h, fill, edge, t = 1) => {
+        g2.fillStyle = edge || fill; g2.fillRect(ox + x, oy + y, w, h);
+        if (edge) { g2.fillStyle = fill; g2.fillRect(ox + x + t, oy + y + t, w - 2 * t, h - 2 * t); }
+      };
+      const gear = (state) => { const b = A39.buttons.gear; q39(b.states[state], b.x, b.y); };
       const button = (e, focus) => {
+        if (e.live) {
+          if (e.id === 'settings') { gear(focus || app.settings || app.screen === 'reset_confirm' ? 'focused' : 'normal'); return; }
+          if (e.id === 'play') { q39(A39.buttons.play.states[app.playPress ? 'pressed' : focus ? 'selected' : 'normal'], e.x, e.y); return; }
+          if (e.small) { const c = M.UI.SMALL_BUTTON[focus ? 'focused' : 'normal']; rect(e.x, e.y, e.w, e.h, c.fill, c.border); text(e.label, ox + e.x + e.w / 2, oy + e.y + 6, 'skb', 8, c.color, 'center'); return; }
+          if (e.danger) rect(e.x, e.y, e.w, e.h, focus ? '#5a1c20' : '#3a1418', focus ? GOLD : '#c0504a', focus ? 2 : 1);
+          else rect(e.x, e.y, e.w, e.h, focus ? '#3a2c14' : PANEL, focus ? GOLD : '#e8dcc0', focus ? 2 : 1);
+          glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: e.danger ? '#ffd0c4' : focus ? GOLD : CREAM }));
+          return;
+        }
         const st = (e.states ? A16[e.states] : A16.menu_states)[focus ? 'selected' : 'normal'];
         put(st.piece, e.x, e.y);
         glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
@@ -1062,13 +1108,14 @@
       if (app.trades) Object.assign(v, M.UI.homeCounts(s));
       const q30 = (k, x, y) => g2.drawImage(images[A30.pieces[k].file], ox + x, oy + y);
       const q31 = (k, x, y) => g2.drawImage(images[A31.pieces[k].file], ox + x, oy + y);
-      const width = (t, str) => textBitmap(str, t.font.includes('PressStart') ? 'ps' : 'skb', t.size, t.color).adv + 2;
+      const width = (t, str) => textBitmap(str, t.font.includes('MobyardPress') ? 'ps' : 'skb', t.size, t.color).adv + 2;
       const at = (t, str, x, color) => glyph(str, ox + x, oy + t.y, Object.assign({}, t, { color }));
       const bar = (b, fill, p, g) => { const fw = Math.round(b.w * Math.max(0, Math.min(1, p / g))); if (fw > 0) g2.drawImage(images[A30.pieces[fill].file], 0, 0, fw, b.h, ox + b.x, oy + b.y, fw, b.h); };
       const shown = (c, key) => !c.show_in || c.show_in.includes(key);
       const dressed = M.UI.dressed(app), SW = dressed ? A33 : A30, q33 = (k, x, y) => g2.drawImage(images[A33.pieces[k].file], ox + x, oy + y);
       const qs = dressed ? q33 : q30, sec = dressed ? app.lsection || SW.sections.default : app.section || SW.sections.default;
-      for (const e of M.UI.homeFrame(app).concat(M.UI.homePanel(app))) {
+      const frameEls = M.UI.homeFrame(app), current = M.UI.activeTab(app);
+      for (const e of frameEls.concat(M.UI.homePanel(app))) {
         if (trades && ((e.id === A31.reveal.id && !app.tradesReveal) || (e.id === A31.reveal.hint && app.tradesReveal))) continue;
         if (e.type === 'section_switch') {
           const st = SW.sections.switch_states[e.part][sel === 'section_label' ? 'focused' : 'normal'];
@@ -1224,61 +1271,56 @@
             const on = M.Cosmetics.worn(s).decor || [];
             for (const id of A35.decor_layout.draw_order) if (on.includes(id)) { const D = A35.decor[id]; g2.drawImage(images[D.file], ox + D.x, oy + D.y); }
           }
-        } else if (e.type === 'tab') {
-          const st = A16.tabs[e.id][app.tab === e.id ? 'selected' : 'normal'];
-          put(st.piece, e.x, e.y);
-          glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
-          if (sel === e.id) {
-            g2.fillStyle = GOLD;
-            g2.fillRect(ox + e.x - 2, oy + e.y - 2, e.w + 4, 2); g2.fillRect(ox + e.x - 2, oy + e.y + e.h, e.w + 4, 2);
-            g2.fillRect(ox + e.x - 2, oy + e.y, 2, e.h); g2.fillRect(ox + e.x + e.w, oy + e.y, 2, e.h);
+        } else if (e.type === 'upgrade_row') {
+          const U = M.UI.ROW, I = M.UI.upgradeRow(s, e, sel === e.id, app.buyPress);
+          rect(e.x, e.y, e.w, e.h, I.fill, I.border, I.thick);
+          if (I.stripe) rect(e.x + 1, e.y + 1, 2, e.h - 2, I.stripe);
+          g2.drawImage(images[e.icon], ox + U.icon.x, oy + e.y + U.icon.dy);
+          const nb = text(e.name, ox + U.name.x, oy + e.y + U.name.dy, 'ps', 8, I.nameColor);
+          for (let i = 0; i < I.of; i++) put(i < I.rank ? 'pip_on' : 'pip_off', U.name.x + nb.w + U.pips.gap + i * U.pips.step, e.y + U.pips.dy);
+          const F = U.effect, fy = e.y + F.dy, eb = text(I.effect.now, ox + F.x, oy + fy, 'skb', 8, I.effectColor);
+          if (I.effect.next) {
+            const ax = F.x + eb.w + F.gap;
+            for (let i = 0; i < F.arrow; i++) rect(ax + i, fy - 1 + i, 1, 7 - 2 * i, I.arrowColor);
+            text(I.effect.next, ox + ax + F.arrow + F.gap, oy + fy, 'skb', 8, I.nextColor);
           }
-        } else if (e.type === 'view_switch') {
-          const on = (app.view || A21.default_view) === e.view, focus = sel === e.id;
-          const st = A21.switch_states[e.view][on ? (focus ? 'active_focused' : 'active') : (focus ? 'focused' : 'normal')];
-          g2.drawImage(p21(st.piece), ox + e.x, oy + e.y);
-          g2.drawImage(p21(e.icon.piece), ox + e.icon.x, oy + e.icon.y);
-          glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
-        } else if (e.type === 'enchant_row') {
-          const id = e.enchant, cost = EN.tableCost, focus = sel === e.id;
-          const key = s.enchants.includes(id) ? (focus ? 'selected_owned' : 'owned') : s.emeralds >= cost ? (focus ? 'selected' : 'affordable') : (focus ? 'selected_too_expensive' : 'too_expensive');
-          const st = A21.row_states[key];
-          g2.drawImage(p21(st.piece), ox + e.x, oy + e.y);
-          g2.drawImage(p21(e.icon.piece), ox + e.icon.x, oy + e.icon.y);
-          say(e.name, e.name.text, st.name_color);
-          const value = e.effect.source.split('.').reduce((o, k) => o[k], M.TUNING.progression);
-          say(e.effect, fillIn(e.effect.template, { value, percent: Math.round(Math.abs(value - 1) * 100) }), st.effect_color);
-          if (!e.cost.hide_in.includes(key)) {
-            const c = e.cost.value, str = String(cost), ic = e.cost.icon;
-            say(c, str, st.cost_color);
-            const b = textBitmap(str, c.font.includes('PressStart') ? 'ps' : 'skb', c.size, st.cost_color);
-            g2.drawImage(p21(ic.piece), ox + c.x - (b.adv + 2) - ic.gap - A21.pieces[ic.piece].frame_size.w, oy + ic.y);
-          }
-          say(e.buy, st.buy, st.buy_color);
-        } else if (e.type === 'beacon_row') {
-          const id = e.upgrade, rank = PR.rankOf(s.beacon, id), cost = PR.nextCost(s.beacon, id), focus = sel === id;
-          const key = cost === null ? (focus ? 'selected_maxed' : 'maxed') : s.emeralds >= cost ? (focus ? 'selected' : 'affordable') : (focus ? 'selected_too_expensive' : 'too_expensive');
-          const st = A16.row_states[key];
-          put(st.piece, e.x, e.y);
-          g2.drawImage(images[art.beacon_a17.icons[id].file], ox + e.icon.x, oy + e.icon.y);
-          say(e.name, e.name.text, st.name_color);
-          for (let i = 0; i < e.pips.count; i++) put(i < rank ? e.pips.on : e.pips.off, e.pips.x + i * e.pips.step, e.pips.y);
-          const value = B[id][PR.BEACON[id]][Math.min(rank, PR.maxRank(id) - 1)];
-          say(e.effect, fillIn(e.effect.template, { value, percent: Math.round((value - 1) * 100) }), st.effect_color);
-          if (!e.cost.hide_in.includes(key)) {
-            const c = e.cost.value, str = String(cost), ic = e.cost.icon;
-            say(c, str, st.cost_color);
-            const b = textBitmap(str, c.font.includes('PressStart') ? 'ps' : 'skb', c.size, st.cost_color);
-            put(ic.piece, c.x - (b.adv + 2) - ic.gap - A16.pieces[ic.piece].frame_size.w, ic.y);
-          }
-          say(e.buy, st.buy, st.buy_color);
+          drawBuy(I.button, ox + U.button.x, oy + e.y + U.button.dy);
         } else if (e.type === 'menu_item') button(e, sel === e.id);
       }
-      if (app.reveal) say(A24.home_base_reveal, app.reveal);
+      // Tabs go over the panel so the active one joins it.
+      for (const e of frameEls) {
+        if (e.type !== 'tab') continue;
+        const T = A39.tabs[e.id], on = current === e.id, focus = sel === e.id;
+        q39((on ? T.selected : focus ? T.hover : T.normal).piece, e.x, e.y);
+        if (on && focus) {
+          g2.fillStyle = GOLD;
+          g2.fillRect(ox + e.x + 1, oy + e.y + 1, e.w - 2, 1); g2.fillRect(ox + e.x + 1, oy + e.y + 2, 1, e.h - 2); g2.fillRect(ox + e.x + e.w - 2, oy + e.y + 2, 1, e.h - 2);
+        }
+      }
+      const HM = M.UI.HOME;
+      if (app.hint) say(HM.hint, app.hint());
+      if (menuOpen) {
+        g2.fillStyle = 'rgba(10,8,14,0.47)'; g2.fillRect(0, 0, layout.viewW, layout.viewH);
+        gear('focused');
+        const m = HM.menu;
+        rect(m.x + 2, m.y + 2, m.w, m.h, '#06040a');
+        rect(m.x, m.y, m.w, m.h, PANEL, '#e8dcc0');
+        rect(m.x + 1, m.y + 1, m.w - 2, m.h - 2, PANEL, '#3a3444');
+        rect(m.x + m.w - 14, m.y - 4, 6, 4, PANEL);
+        text('SETTINGS', ox + 450, oy + 60, 'ps', 8, GOLD);
+        rect(450, 148, 156, 1, '#4a4258');
+        text('DANGER ZONE', ox + 450, oy + 156, 'skb', 8, '#ffc4b0');
+        HM.items.forEach((e, i) => {
+          const it = items[i], f = i === app.sel;
+          if (it.danger) rect(e.x, e.y, e.w, e.h, '#3a1418', f ? GOLD : '#c0504a');
+          else rect(e.x, e.y, e.w, e.h, f ? '#3a2c14' : PANEL, f ? GOLD : '#bfb4a0');
+          text(it.label, ox + e.x + e.w / 2, oy + e.y + 6, 'skb', 8, it.danger ? '#ffd0c4' : f ? GOLD : CREAM, 'center');
+        });
+      }
       if (app.screen === 'reset_confirm') {
         dim();
         const f = items[app.sel].id;
-        for (const e of A16.reset_dialog.elements) {
+        for (const e of M.UI.resetDialog()) {
           if (e.type === 'image') put(e.piece, e.x, e.y);
           else if (e.type === 'text') say(e, e.text);
           else if (e.type === 'menu_item') button(e, f === e.id);
@@ -1405,7 +1447,7 @@
       return view;
     }
 
-    return { frame, draw, drawScene, resize, textBitmap };
+    return { frame, draw, drawScene, drawPickups, resize, textBitmap };
   }
 
   M.Render = { loadArt, createRenderer, makeCanvas };

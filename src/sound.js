@@ -137,7 +137,7 @@
     if (!app) return null;
     const s = app.screen;
     if (s === 'victory' || s === 'gameover') return null;
-    if (s === 'home_base' || s === 'reset_confirm') return 'music.home';
+    if (s === 'home_base' || s === 'reset_confirm' || (s === 'controls' && app.settings)) return 'music.home';
     const g = app.game && app.game();
     if (g && (s === 'playing' || s === 'pause' || s === 'enchant' || s === 'upgrades')) {
       if (M.Hud && M.Hud.boss(g)) return 'music.boss';

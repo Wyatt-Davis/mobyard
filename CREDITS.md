@@ -2,9 +2,9 @@
 
 ## Fonts
 
-Press Start 2P and Silkscreen are used under the SIL Open Font License 1.1. Their notices follow and ship in art/fonts/.
+Mobyard Press (modified from Press Start 2P by CodeMan38, OFL) and Mobyard Silk (modified from Silkscreen by Jason Kottke, OFL) are used under the SIL Open Font License 1.1. Their notices follow and ship in art/fonts/.
 
-### Press Start 2P
+### Mobyard Press (modified from Press Start 2P by CodeMan38, OFL)
 
 ```
 Copyright 2012 The Press Start 2P Project Authors (cody@zone38.net), with Reserved Font Name "Press Start 2P"
@@ -100,9 +100,29 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+==========================================================================
+MODIFICATION NOTICE (Mobyard project, 2026-12-29, item MY-67 / art fonts_a37)
+==========================================================================
+This is a Modified Version of the Font Software above, made for the Mobyard
+browser game. The original copyright notice and the license text above are
+unchanged.
+
+Original font:  Press Start 2P Regular 3.000 by CodeMan38 (PressStart2P-Regular.ttf)
+Modified font:  family "Mobyard Press" (MobyardPress-Regular.ttf)
+Changes:
+  - Glyph changed: U+0025 PERCENT SIGN (glyph 'percent')
+    Redrawn on the font's own pixel grid (125 units per pixel) as two
+    separate small squares joined by a clear diagonal, so it no longer reads
+    like "z" at game size. Advance width, metrics and every other glyph are
+    unchanged.
+  - Renamed: all name-table family/full/unique/PostScript names changed to
+    "Mobyard Press", because "Press Start 2P" is a Reserved Font Name under this license and may not be used by a Modified Version.
+The Modified Version remains licensed under the SIL Open Font License 1.1.
 ```
 
-### Silkscreen
+### Mobyard Silk (modified from Silkscreen by Jason Kottke, OFL)
 
 ```
 Copyright 2001 The Silkscreen Project Authors (https://github.com/googlefonts/silkscreen)
@@ -198,6 +218,26 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+==========================================================================
+MODIFICATION NOTICE (Mobyard project, 2026-12-29, item MY-67 / art fonts_a37)
+==========================================================================
+This is a Modified Version of the Font Software above, made for the Mobyard
+browser game. The original copyright notice and the license text above are
+unchanged.
+
+Original font:  Silkscreen Regular and Bold 1.001 by Jason Kottke (Silkscreen-Regular.ttf, Silkscreen-Bold.ttf)
+Modified font:  family "Mobyard Silk" (MobyardSilk-Regular.ttf, MobyardSilk-Bold.ttf)
+Changes:
+  - Glyph changed: U+0025 PERCENT SIGN (glyph 'percent') in both Regular and Bold
+    Redrawn on the font's own pixel grid (125 units per pixel) as two
+    separate small squares joined by a clear diagonal, so it no longer reads
+    like "z" at game size. Advance width, metrics and every other glyph are
+    unchanged.
+  - Renamed: all name-table family/full/unique/PostScript names changed to
+    "Mobyard Silk" (done for safety so the edited copy is never mistaken for the original Silkscreen).
+The Modified Version remains licensed under the SIL Open Font License 1.1.
 ```
 
 ## Audio

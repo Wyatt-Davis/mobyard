@@ -61,27 +61,137 @@
     if (sectioned(app)) {
       const J = M.ART.journal_a30, s = app.section || J.sections.default;
       if (s === 'advancements') return M.ART.journal_a24.elements.concat(J.sections.switcher);
-      if (s === 'mastery') { const n = masteryPages()[(app.page || 1) - 1].length; return J.mastery.elements.filter((e) => e.type !== 'mastery_row' || e.slot < n); }
-      return J.bestiary.elements;
+      if (s === 'mastery') { const n = masteryPages()[(app.page || 1) - 1].length; return sectionKeys(J.mastery.elements.filter((e) => e.type !== 'mastery_row' || e.slot < n)); }
+      return sectionKeys(J.bestiary.elements);
     }
     if (inJournal(app)) return M.ART.journal_a24.elements;
-    if (app.table && M.ART.enchant_table_a21) return M.ART.enchant_table_a21.views[app.view === 'table' ? 'table' : 'beacon'].elements;
-    return M.ART.home_base_a16.panels.beacon.elements;
+    return shopPanel(app.table && app.view === 'table' ? 'enchant' : 'beacon');
   }
+  // R22 frame (home_a38 Round A): balance moved left for the gear, BACK left, PLAY right.
+  const PRESS = 'fonts/MobyardPress-Regular.ttf', SILK = 'fonts/MobyardSilk-Bold.ttf';
+  const HOME = {
+    back: { type: 'menu_item', id: 'back', label: 'BACK', x: 24, y: 350, w: 140, h: 24, text_x: 94, text_y: 358, align: 'center', font: PRESS, size: 8, live: true },
+    hint: { type: 'text', id: 'hint', x: 310, y: 358, align: 'center', font: SILK, size: 8, color: '#aaf0a0', max_w: 280 },
+    menu: { x: 440, y: 50, w: 176, h: 150 },
+    items: [['sound', 78], ['fullscreen', 100], ['controls', 122], ['reset_progress', 170]].map(([id, y]) => ({ type: 'menu_item', id, x: 450, y, w: 156, h: 18 })),
+  };
+  // MY-72: Beacon and Enchant rows (home_a38 controls.upgrade_row, panels.beacon, panels.enchant).
+  const ROW = { x: 274, y: 108, w: 332, h: 42, step: 46, icon: { x: 284, dy: 13 }, name: { x: 308, dy: 10 }, pips: { gap: 8, dy: 10, step: 10 },
+    effect: { x: 308, dy: 26, max: 186, gap: 5, arrow: 4 }, button: { x: 500, dy: 12 } };
+  const INK = '#16121c', CREAM = '#fff4dc', GOLD = '#ffd246', BODY = '#ece2cc', MUTE = '#d6cebe', GREEN = '#aaf0a0';
+  const ROW_STATES = {
+    affordable: { fill: '#1e1a28', border: '#4a9a52', stripe: '#5fd36a' },
+    too_expensive: { fill: '#121016', border: '#3a3444' },
+    maxed: { fill: '#182c1c', border: '#2e6a38' }, owned: { fill: '#182c1c', border: '#2e6a38' },
+    locked: { fill: '#121016', border: '#3a3444' },
+  };
+  const ROW_FOCUS = { fill: '#3a2c14', border: GOLD, name: GOLD };
+  const SMALL_BUTTON = { normal: { fill: INK, border: '#bfb4a0', color: CREAM }, focused: { fill: '#3a2c14', border: GOLD, color: GOLD } };
+  // One buy button for every shop row. state: buy, need, maxed, owned or locked.
+  function buyButton({ cost = 0, emeralds = 0, maxed = false, owned = false, locked = false, focus = false, hover = false, pressed = false } = {}) {
+    const B = M.ART.home_a39.buttons.buy_button, S = B.states;
+    const state = locked ? 'locked' : owned ? 'owned' : maxed ? 'maxed' : pressed || emeralds >= cost ? 'buy' : 'need';
+    const st = S[state];
+    const piece = state === 'buy' ? (pressed ? st.pressed : hover ? st.hover : focus ? st.focused : st.normal) : state === 'need' && focus ? st.focused : st.normal;
+    const P = M.ART.home_a39.pieces[piece];
+    const text = state === 'buy' ? 'BUY ' + cost : state === 'need' ? 'NEED ' + (cost - emeralds) + ' MORE' : state.toUpperCase();
+    return { state, text, cost, piece, w: B.w, h: B.h, color: P.text_color, background: P.background, live: !!P.live_text, dy: 6 + (state === 'buy' && pressed ? st.pressed_offset : 0), pressed: state === 'buy' && pressed };
+  }
+  const pct = (v) => Math.round(Math.abs(v - 1) * 100);
+  // [before, value, after] for each Beacon power; a zero value reads NONE.
+  const EFFECTS = {
+    vitality: (T, v) => ['', '+' + v, ' MAX HP'],
+    recovery: (T, v) => ['REGEN AFTER ', String(v), ' SEC'],
+    reach: (T, v) => ['RADIUS ', String(v), ''],
+    focus: (T, v) => ['DRAINS ', pct(v) + '%', ' SLOWER'],
+  };
+  const effectBase = (id) => ({ vitality: 0, recovery: M.TUNING.hero.regenDelay, reach: M.TUNING.pickups.radius, focus: 1 })[id];
+  const effectValue = (id, rank) => (rank ? M.TUNING.progression.beacon[id][M.Progression.BEACON[id]][rank - 1] : effectBase(id));
+  // { now, next, text }: next is null on a maxed row.
+  function beaconEffect(id, rank) {
+    const T = M.TUNING, f = (v) => EFFECTS[id](T, v), none = (v) => (id === 'vitality' && !v) || (id === 'focus' && v === 1);
+    const full = (v) => (none(v) ? 'NONE' : f(v).join(''));
+    const a = effectValue(id, rank);
+    if (rank >= M.Progression.maxRank(id)) return { now: full(a), next: null, text: full(a) };
+    const b = effectValue(id, rank + 1), A = f(a), B = f(b);
+    const now = none(a) ? 'NONE' : A[0] + A[1], next = none(a) ? full(b) : B[1] + B[2];
+    return { now, next, text: now + ' ▸ ' + next };
+  }
+  function enchantEffect(id) {
+    const E = M.TUNING.progression.enchants;
+    return { looting: () => 'AMMO AND APPLE DROPS +' + pct(E.looting.drops) + '%', protection: () => '+' + E.protection.hp + ' MAX HP AND HEAL ' + E.protection.hp + ' HP',
+      efficiency: () => 'COOLDOWNS ' + pct(E.efficiency.cooldown) + '% SHORTER', blastGuard: () => pct(E.blastGuard.damage) + '% LESS BLAST DAMAGE' }[id]();
+  }
+  // What one Beacon or Enchant row shows.
+  function upgradeRow(save, e, focus = false, press = null, hover = false) {
+    const PR = M.Progression, held = press && press.id === e.id ? press : null;
+    let o, effect, rank = 0, of = 0;
+    if (e.upgrade) {
+      const cost = PR.nextCost(save.beacon, e.upgrade);
+      rank = PR.rankOf(save.beacon, e.upgrade); of = PR.maxRank(e.upgrade);
+      o = { cost, maxed: cost === null }; effect = beaconEffect(e.upgrade, rank);
+    } else {
+      o = { cost: M.TUNING.progression.enchants.tableCost, owned: save.enchants.includes(e.enchant) };
+      const t = enchantEffect(e.enchant); effect = { now: t, next: null, text: t };
+    }
+    const base = buyButton(Object.assign({ emeralds: save.emeralds, focus, hover }, o));
+    const state = { buy: 'affordable', need: 'too_expensive' }[base.state] || base.state;
+    const button = held ? buyButton({ cost: held.cost, pressed: true }) : base;
+    const st = ROW_STATES[state];
+    return { state, rank, of, effect, button, fill: focus ? ROW_FOCUS.fill : st.fill, border: focus ? ROW_FOCUS.border : st.border, thick: focus ? 2 : 1,
+      stripe: focus ? null : st.stripe || null, nameColor: focus ? ROW_FOCUS.name : CREAM, effectColor: state === 'maxed' ? GREEN : BODY,
+      nextColor: state === 'affordable' ? GREEN : CREAM, arrowColor: GOLD };
+  }
+  const shopPanels = {};
+  function shopPanel(kind) {
+    if (shopPanels[kind]) return shopPanels[kind];
+    const PR = M.Progression, EN = M.TUNING.progression.enchants, A = M.ART;
+    const t = (id, x, y, text, color, more) => Object.assign({ type: 'text', id, x, y, align: 'left', font: SILK, size: 8, color, background: INK, text }, more);
+    const row = (i, o) => Object.assign({ type: 'upgrade_row', x: ROW.x, y: ROW.y + i * ROW.step, w: ROW.w, h: ROW.h }, o);
+    const head = (title, count, sub) => [{ type: 'image', piece: 'panel_tab', x: 264, y: 72 },
+      t(kind + '_heading', 274, 83, title, GOLD, { font: PRESS }), t(kind + '_count', 606, 84, count, CREAM, { align: 'right' }), t(kind + '_sub', 274, 96, sub, BODY)];
+    const divider = { type: 'image', piece: 'divider_tab', x: 274, y: 296 };
+    return (shopPanels[kind] = kind === 'enchant' ? [
+      ...head('ENCHANTING TABLE', 'OWNED {table_owned}/' + EN.tablePool.length, 'ADDS A NEW CARD TO YOUR ENCHANT PICKS.'),
+      ...EN.tablePool.map((id, i) => row(i, { id: 'table_' + id, enchant: id, name: A.enchants_a19.enchantments[id].name, icon: A.enchants_a19.pieces['icon_' + id + '_small'].file })),
+      divider, t('table_note', 274, 306, 'BOUGHT ONCE, KEPT FOREVER.', BODY), t('table_keep', 274, 318, 'RESET BEACON DOES NOT REMOVE THESE.', MUTE),
+    ] : [
+      ...head('BEACON', 'LEVEL {beacon_level}/' + PR.UPGRADES.reduce((n, id) => n + PR.maxRank(id), 0), 'POWERS FOR EVERY RUN. APPLY NEXT RUN.'),
+      ...PR.UPGRADES.map((id, i) => row(i, { id, upgrade: id, name: id.toUpperCase(), icon: A.beacon_a17.icons[id].file })),
+      divider, t('beacon_refund', 274, 306, 'RESET REFUNDS {beacon_spent}', BODY), t('beacon_note', 274, 318, 'EVERY EMERALD SPENT HERE', MUTE),
+      { type: 'menu_item', id: 'reset_beacon', label: 'RESET BEACON', x: 498, y: 306, w: 108, h: 18, live: true, small: true },
+    ]);
+  }
+  const activeTab = (app) => (app.tab === 'beacon' && app.table && app.view === 'table' ? 'enchant' : app.tab);
+  const sectionKeys = (list) => list.map((e) => (e.text === 'Q / E CHANGES SECTION' ? Object.assign({}, e, { text: 'Z / C CHANGES SECTION' }) : e));
+  let frameBase = null, resetEls = null;
+  function frameElements() {
+    if (frameBase) return frameBase;
+    const B = M.ART.home_a39.buttons, rect = (b) => ({ x: b.x, y: b.y, w: b.w, h: b.h });
+    frameBase = M.ART.home_base_a16.layouts.phase1.elements.filter((e) => e.type !== 'menu_item').map((e) => {
+      if (e.type !== 'balance') return e;
+      const dx = 434 - e.x, mv = (o) => Object.assign({}, o, { x: o.x + dx });
+      return Object.assign(mv(e), { icon: mv(e.icon), label: mv(e.label), value: mv(e.value) });
+    }).concat([HOME.back, Object.assign({ type: 'menu_item', id: 'play', label: 'PLAY', live: true }, rect(B.play)),
+      Object.assign({ type: 'menu_item', id: 'settings', label: 'SETTINGS', live: true }, rect(B.gear))]);
+    return frameBase;
+  }
+  const RESET_TEXT = { line_1: 'THIS ERASES ALL YOUR PROGRESS, INCLUDING', line_2: 'EMERALDS, UNLOCKS, LOADOUT AND COSMETICS.', line_3: 'BEST SCORES AND SETTINGS STAY.' };
+  function resetDialog() {
+    return resetEls || (resetEls = M.ART.home_base_a16.reset_dialog.elements.map((e) => (RESET_TEXT[e.id] ? Object.assign({}, e, { text: RESET_TEXT[e.id] })
+      : e.id === 'confirm' ? Object.assign({}, e, { live: true, danger: true }) : e)));
+  }
+  const settingsOpen = (app) => app.screen === 'home_base' && (app.settings !== undefined ? !!app.settings : app.items().some((i) => i.id === 'reset_progress'));
   function homeLayout(app) {
-    const H = M.ART.home_base_a16;
-    if (app.screen === 'reset_confirm') return H.reset_dialog.elements;
+    if (app.screen === 'reset_confirm') return resetDialog();
+    if (settingsOpen(app)) return HOME.items;
     return homeFrame(app).concat(homePanel(app));
   }
   // The Home Base frame with the visible tabs placed left to right on the tab strip.
   function homeFrame(app) {
-    const H = M.ART.home_base_a16, base = H.layouts.phase1.elements;
-    if (!app.journal) return base;
-    const S = H.tab_strip, tabs = app.tabs ? app.tabs() : ['beacon', 'journal'];
-    const placed = S.order.filter((t) => tabs.includes(t)).map((t, i) => {
-      const e = H.layouts.all_tabs.elements.find((x) => x.type === 'tab' && x.id === t), x = S.x + i * S.step;
-      return Object.assign({}, e, { x, y: S.y, text_x: e.text_x - e.x + x, text_y: e.text_y - e.y + S.y });
-    });
+    const base = frameElements();
+    const S = M.ART.home_a39.tab_strip, tabs = app.tabs ? app.tabs() : ['beacon', ...(app.table ? ['enchant'] : []), ...(app.journal ? ['journal'] : [])];
+    const placed = S.order.filter((t) => tabs.includes(t)).map((t, i) => ({ type: 'tab', id: t, label: t.toUpperCase(), x: S.x + i * S.step, y: S.y, w: S.w, h: S.h }));
     const at = base.findIndex((e) => e.type === 'tab');
     return base.slice(0, at).concat(placed, base.slice(at).filter((e) => e.type !== 'tab'));
   }
@@ -200,7 +310,7 @@
     const end = top - 3, by = end - 5 - back.h, dy = Math.floor((rows + by) / 2);
     return { ox, oy, x, y: oy + top, w: S.w, h: S.h, compact: true, back: by - back.y, divider: dy - div.y, panelH: end - panel.y };
   }
-  const HOME_TYPES = ['menu_item', 'tab', 'beacon_row', 'view_switch', 'enchant_row', 'adv_row', 'page_button', 'loadout_item', 'section_switch', 'mastery_row', 'mob_row', 'trade_row', 'cosmetic_item'];
+  const HOME_TYPES = ['menu_item', 'tab', 'upgrade_row', 'beacon_row', 'view_switch', 'enchant_row', 'adv_row', 'page_button', 'loadout_item', 'section_switch', 'mastery_row', 'mob_row', 'trade_row', 'cosmetic_item'];
   function areas(app, L) {
     const art = M.ART, out = [];
     const items = app.items();
@@ -245,7 +355,15 @@
     return out;
   }
   function hit(app, L, x, y) {
-    return areas(app, L).find((a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h) || null;
+    const inside = (a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h;
+    const a = areas(app, L).find(inside);
+    if (a) return a;
+    // A click outside the open gear menu, or on the gear, closes it.
+    if (settingsOpen(app) && !inside(Object.assign({}, HOME.menu, { x: L.arenaX + HOME.menu.x, y: L.arenaY + HOME.menu.y }))) {
+      const g = M.ART.home_a39.buttons.gear, onGear = inside({ x: L.arenaX + g.x, y: L.arenaY + g.y, w: g.w, h: g.h });
+      return { kind: 'close', id: onGear ? 'settings' : 'outside', index: -1 };
+    }
+    return null;
   }
   // CSS pixels to native viewport pixels.
   const toView = (L, cx, cy) => ({ x: cx / L.scale, y: cy / L.scale });
@@ -285,6 +403,6 @@
       effectColor: !F ? C.effect.idle_color : F.base === 'disabled' ? C.effect.disabled_color : C.effect.color };
   }
   const PEARL_REVEAL = { iconX: 32, iconY: 24, x: 46, y: 26 };
-  M.UI = { curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, loadoutRows, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  M.UI = { HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, loadoutRows, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();

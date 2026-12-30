@@ -56,12 +56,12 @@
     sound.start();
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const act = M.Input.KEYMAP[e.code];
-    if (!act) return;
+    if (!act && !(M.Input.MENU_KEYS.has(e.code) && app && app.screen === 'home_base')) return;
     e.preventDefault();
     if (e.repeat) return;
     // Fullscreen needs the key event's user gesture.
     if (act === 'fullscreen') { toggleFullscreen(); return; }
-    if (app && app.screen === 'title') {
+    if (app && (app.screen === 'title' || (app.screen === 'home_base' && app.settings))) {
       const it = app.items()[app.sel];
       if (it && it.id === 'fullscreen' && (M.Input.CONFIRM.has(e.code) || act === 'left' || act === 'right')) { toggleFullscreen(); return; }
     }
@@ -90,7 +90,7 @@
     const t = target(e);
     app.hoverAt(t);
     const g = app.game();
-    const on = t && (t.kind !== 'slot' || (g && M.Weapons.usable(g, t.id)));
+    const on = t && (t.kind !== 'close' || t.id === 'settings') && (t.kind !== 'slot' || (g && M.Weapons.usable(g, t.id)));
     canvas.style.cursor = on ? 'pointer' : 'default';
   });
   canvas.addEventListener('mouseleave', () => { if (app) app.hoverAt(null); });

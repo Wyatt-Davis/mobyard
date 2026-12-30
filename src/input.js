@@ -21,6 +21,9 @@
     Enter: 'confirm', NumpadEnter: 'confirm',
   };
   const CONFIRM = new Set(['Enter', 'NumpadEnter', 'Space']);
+  // Keys read only by menus; they have no action in play.
+  const MENU_KEYS = new Set(['KeyZ']);
+  const known = (code) => !!KEYMAP[code] || MENU_KEYS.has(code);
 
   // Tracks physical keys so the logic can see holds and fresh presses.
   function createInput() {
@@ -30,12 +33,12 @@
     const input = {
       held,
       keyDown(code) {
-        if (!KEYMAP[code]) return false;
+        if (!known(code)) return false;
         if (!held.has(code)) { held.add(code); pressed.push(code); }
         return true;
       },
       keyUp(code) {
-        if (!KEYMAP[code]) return false;
+        if (!known(code)) return false;
         if (held.delete(code)) released.push(code);
         return true;
       },
@@ -62,7 +65,7 @@
     };
     return input;
   }
-  M.Input = { KEYMAP, CONFIRM, createInput };
+  M.Input = { KEYMAP, CONFIRM, MENU_KEYS, createInput };
 
   if (isNode) module.exports = M;
 })();

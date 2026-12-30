@@ -1,8 +1,8 @@
-Copyright 2001 The Silkscreen Project Authors (https://github.com/googlefonts/silkscreen)
+Copyright 2012 The Press Start 2P Project Authors (cody@zone38.net), with Reserved Font Name "Press Start 2P"
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
-https://scripts.sil.org/OFL
+http://scripts.sil.org/OFL
 
 
 -----------------------------------------------------------
@@ -18,7 +18,7 @@ with others.
 
 The OFL allows the licensed fonts to be used, studied, modified and
 redistributed freely as long as they are not sold by themselves. The
-fonts, including any derivative works, can be bundled, embedded, 
+fonts, including any derivative works, can be bundled, embedded,
 redistributed and/or sold with any software provided that any reserved
 names are not used by derivative works. The fonts and derivatives,
 however, cannot be released under any other type of license. The
@@ -91,3 +91,23 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+==========================================================================
+MODIFICATION NOTICE (Mobyard project, 2026-12-29, item MY-67 / art fonts_a37)
+==========================================================================
+This is a Modified Version of the Font Software above, made for the Mobyard
+browser game. The original copyright notice and the license text above are
+unchanged.
+
+Original font:  Press Start 2P Regular 3.000 by CodeMan38 (PressStart2P-Regular.ttf)
+Modified font:  family "Mobyard Press" (MobyardPress-Regular.ttf)
+Changes:
+  - Glyph changed: U+0025 PERCENT SIGN (glyph 'percent')
+    Redrawn on the font's own pixel grid (125 units per pixel) as two
+    separate small squares joined by a clear diagonal, so it no longer reads
+    like "z" at game size. Advance width, metrics and every other glyph are
+    unchanged.
+  - Renamed: all name-table family/full/unique/PostScript names changed to
+    "Mobyard Press", because "Press Start 2P" is a Reserved Font Name under this license and may not be used by a Modified Version.
+The Modified Version remains licensed under the SIL Open Font License 1.1.
