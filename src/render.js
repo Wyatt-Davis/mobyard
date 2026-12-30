@@ -799,7 +799,7 @@
         g2.drawImage(v >= 2 ? hFull : v === 1 ? hHalf : hEmpty, hp.x + 24 + k * row.spacing, hp.y + 7);
       }
     }
-    function drawHud(game, extras = true, prompt = false) {
+    function drawHud(game, extras = true, prompt = false, bare = false) {
       const VW = layout.viewW, VH = layout.viewH;
       const h = game.hero;
       const hp = M.project(h.x, h.y, 0);
@@ -846,12 +846,14 @@
           continue;
         }
         if (name === 'weapon') {
+          if (bare) continue;
           const r = { x, y, w: p.frame_size.w, h: p.frame_size.h };
           faded(r, heroBox, (px, py) => drawPiece(name, p, px, py, 0));
           continue;
         }
         drawPiece(name, p, x, y, 0);
       }
+      if (bare) return;
       if (pearlRect) {
         const H = A23.hud, ic = H.icon, full = M.ticks(M.TUNING.progression.pearl.cooldown);
         const progress = Math.max(0, Math.min(1, 1 - pearl.cooldown / full)), rows = Math.round(ic.h * progress);
@@ -1043,40 +1045,38 @@
       }
     }
 
+    // A weapon's hotbar icon, centred on cx, cy.
+    function weaponIcon(game, w, cx, cy) {
+      const s = H9.hotbar.slots.find((q) => q.weapon === w), va = variantArt(game, w), ic = va ? va.hotbar_icon : s.icon;
+      const im = skinImg(game.look, M.Weapons.variantOf(game, w) || w, ic.file);
+      g2.drawImage(im, Math.round(cx - im.width / 2), Math.round(cy - im.height / 2));
+    }
     function drawUpgrades(app) {
-      const U = art.upgrades_screen, ox = Math.floor((layout.viewW - U.canvas.w) / 2), oy = Math.floor((layout.viewH - U.canvas.h) / 2);
-      const reached = app.game().score.reached;
+      const U = art.upgrades_screen, K = M.UI.COMBO, ox = layout.arenaX, oy = layout.arenaY, game = app.game();
       const img = (k) => images[U.pieces[k].file];
-      const label = (t, s, color) => glyph(s, ox + t.x, oy + t.y, color ? Object.assign({}, t, { color }) : t);
-      const strip = M.UI.stripLayout(app, layout);
-      for (const e of U.layout.elements) {
-        if (e.type === 'image' && strip && strip.compact && e.piece === 'panel_upgrades') nine(img(e.piece), ox + e.x, oy + e.y, img(e.piece).width, strip.panelH, 4);
-        else if (e.type === 'image') g2.drawImage(img(e.piece), ox + e.x, oy + e.y + (strip && e.piece === 'divider_upgrades' ? strip.divider : 0));
-        else if (e.type === 'text' && e.id === 'heading') {
-          const K = M.UI.COMBO, ws = K.subs.map(M.UI.silkWidth);
-          label(Object.assign({}, e, { y: K.titleY }), K.title);
-          let sx = ox + e.x - Math.floor((ws[0] + K.gap + ws[1]) / 2);
-          text(K.subs[0], sx, oy + K.subY, 'skb', 8, LK.cream);
-          sx += ws[0];
-          box(sx + K.gap / 2 - 1, oy + K.subY + 2, 2, 2, LK.edge);
-          text(K.subs[1], sx + K.gap, oy + K.subY, 'skb', 8, LK.gold);
-        }
-        else if (e.type === 'text') label(e, e.text);
-        else if (e.type === 'upgrade_row') {
-          const ms = M.Weapons.MILESTONES.find((m) => m.at === e.at);
-          if (!ms) continue;
-          const st = U.row_states[reached.includes(e.at) ? 'earned' : 'locked'];
-          g2.drawImage(img(st.piece), ox + e.x, oy + e.y);
-          label(e.multiplier, 'x' + ms.at, st.multiplier_color);
-          label(e.name, M.Weapons.milestoneName(ms, app.game()), st.name_color);
-          label(e.status, st.status, st.status_color);
-        } else if (e.type === 'menu_item') {
-          const st = U.menu_states[app.items()[app.sel].id === e.id ? 'selected' : 'normal'], dy = strip ? strip.back : 0;
-          g2.drawImage(img(st.piece), ox + e.x, oy + e.y + dy);
-          glyph(e.label, ox + e.text_x, oy + e.text_y + dy, Object.assign({}, e, { color: st.color }));
-        }
+      nine(img('panel_upgrades'), ox + K.x, oy + K.y, K.w, K.h, 8);
+      text(K.title, ox + 320, oy + K.titleY, 'ps', 16, GOLD, 'center');
+      const ws = K.subs.map(M.UI.silkWidth);
+      let sx = ox + 320 - Math.floor((ws[0] + K.gap + ws[1]) / 2);
+      text(K.subs[0], sx, oy + K.subY, 'skb', 8, LK.cream);
+      sx += ws[0];
+      box(sx + K.gap / 2 - 1, oy + K.subY + 2, 2, 2, LK.edge);
+      text(K.subs[1], sx + K.gap, oy + K.subY, 'skb', 8, LK.gold);
+      for (const r of M.UI.comboRows(game)) {
+        const x = ox + r.x, y = oy + r.y, got = r.state === 'earned', lit = r.state === 'next' || r.state === 'ground';
+        framed(x, y, r.w, r.h, got ? '#2e6a38' : lit ? GOLD : '#3a3444', got ? '#182c1c' : '#16121c');
+        if (r.weapon) weaponIcon(game, r.weapon, x + 16, y + 16);
+        else if (r.icon) g2.drawImage(images[r.icon], x + 8, y + 8);
+        const ink = got || lit ? LK.cream : LK.body, b = text('x' + r.at, x + 32, y + 6, 'ps', 8, got || lit ? GOLD : LK.body);
+        text(r.name, x + 32 + Math.max(32, b.w + 8), y + 6, 'ps', 8, ink);
+        text(r.status, x + r.w - 7, y + 7, 'skb', 8, got ? LK.bar : lit ? GOLD : LK.body, 'right');
+        text(r.effect, x + 32, y + 19, 'skb', 8, LK.body);
       }
-      if (strip) drawStrip(app.game(), ox, strip.y - A19.upgrades_strip.y);
+      const strip = M.UI.stripLayout(app, layout), items = app.items(), sel = items[app.sel] ? items[app.sel].id : 'back';
+      if (strip) drawStrip(app, strip, sel);
+      const st = U.menu_states[sel === 'back' ? 'selected' : 'normal'], B = K.back;
+      g2.drawImage(img(st.piece), ox + B.x, oy + B.y);
+      glyph('BACK', ox + 320, oy + B.y + 8, { align: 'center', font: 'MobyardPress', size: 8, color: st.color });
     }
 
     const A15 = art.progression_a15;
@@ -1528,39 +1528,54 @@
     const A19 = art.enchants_a19;
     const p19 = (k) => images[A19.pieces[k].file];
     function drawPick(app) {
-      const ox = layout.arenaX, oy = layout.arenaY, offer = app.game().variety.offer;
-      for (const e of A19.pick.layout.elements) {
-        if (e.type === 'image') g2.drawImage(p19(e.piece), ox + e.x, oy + e.y);
-        else if (e.type === 'text') {
-          if (e.id === 'reveal' && !app.pickReveal) continue;
-          const P = M.UI.PICK, y = !app.pickReveal ? e.y : e.id === 'reveal' ? P.revealY : e.id === 'hint' ? P.hintY : e.y;
-          glyph(e.id === 'hint' ? P.hint : e.text, ox + e.x, oy + y, e);
-        } else if (e.type === 'enchant_card' && offer[e.index]) {
-          const id = offer[e.index], C = A19.enchantments[id], st = A19.pick.card_states[app.sel === e.index ? 'selected' : 'normal'];
-          g2.drawImage(p19(st.piece), ox + e.x, oy + e.y);
-          g2.drawImage(p19(C.card.piece), ox + e.icon.x, oy + e.icon.y);
-          glyph(C.name, ox + e.name.x, oy + e.name.y, Object.assign({}, e.name, { color: st.name_color }));
-          M.Variety.describe(id, app.game()).forEach((line, j) => {
-            const t = e.description[j];
-            if (t) glyph(line, ox + t.x, oy + t.y, Object.assign({}, t, { color: st.description_color }));
-          });
-        }
+      const ox = layout.arenaX, oy = layout.arenaY, game = app.game(), offer = game.variety.offer, P = M.UI.PICK;
+      const els = A19.pick.layout.elements, el = (id) => els.find((e) => e.id === id);
+      nine(p19('panel_pick'), ox + P.x, oy + P.y, P.w, P.h, 8);
+      const head = el('heading');
+      glyph(head.text, ox + head.x, oy + P.titleY, head);
+      const C0 = M.UI.pickContext(game), tw = C0.text.length * 8, all = tw + (C0.held.length ? 8 + C0.held.length * 20 - 4 : 0), cx0 = ox + 320 - Math.floor(all / 2);
+      text(C0.text, cx0, oy + P.countY, 'ps', 8, LK.cream);
+      C0.held.forEach((id, i) => g2.drawImage(p19(A19.enchantments[id].small.piece), cx0 + tw + 8 + i * 20, oy + P.countY - 4));
+      for (const e of M.UI.pickCards()) {
+        if (!offer[e.index]) continue;
+        const id = offer[e.index], C = A19.enchantments[id], D = M.UI.enchantCard(id, game), st = A19.pick.card_states[app.sel === e.index ? 'selected' : 'normal'];
+        const x = ox + e.x, y = oy + e.y, cx = x + e.w / 2;
+        slice(p19(st.piece), x, y, e.w, e.h, { left: 8, right: 8, top: 70, bottom: 8 });
+        g2.drawImage(p19(C.card.piece), cx - 16, y + P.icon);
+        text(C.name, cx, y + P.name, 'ps', 8, st.name_color, 'center');
+        D.lines.forEach((line, j) => text(line, cx, y + P.desc + j * 12, 'skb', 8, st.description_color, 'center'));
+        if (D.detail) text(D.detail, cx, y + P.detail, 'skb', 8, LK.bar, 'center');
+        D.weapons.forEach((w, j) => {
+          g2.globalAlpha = w.owned ? 1 : P.dim;
+          weaponIcon(game, w.weapon, cx + (j - (D.weapons.length - 1) / 2) * 28, y + P.weapons + 12);
+          g2.globalAlpha = 1;
+        });
+        if (D.note) text(D.note, cx, y + (D.weapons.length ? P.note : P.detail), 'skb', 8, LK.salmon, 'center');
       }
+      g2.drawImage(p19('divider_pick'), ox + 56, oy + P.dividerY);
+      const rev = el('reveal'), hint = el('hint');
+      if (app.pickReveal) glyph(rev.text, ox + rev.x, oy + P.revealY, rev);
+      glyph(P.hint, ox + hint.x, oy + (app.pickReveal ? P.hintY : P.aloneY), hint);
     }
-    function drawStrip(game, ox, oy) {
-      if (!game.variety) return;
-      const S = A19.upgrades_strip, owned = game.variety.owned;
-      g2.drawImage(p19(S.panel.piece), ox + S.panel.x, oy + S.panel.y);
-      glyph(S.label.text, ox + S.label.x, oy + S.label.y, S.label);
-      glyph(owned.length + '/' + M.TUNING.progression.enchants.maxPerRun, ox + S.count.x, oy + S.count.y, S.count);
-      for (const e of S.slots) {
-        const id = owned[e.index], st = S.slot_states[id ? 'filled' : 'empty'];
-        g2.drawImage(p19(st.piece), ox + e.x, oy + e.y);
-        if (!id) continue;
-        const C = A19.enchantments[id];
-        g2.drawImage(p19(C.small.piece), ox + e.icon.x, oy + e.icon.y);
-        glyph(C.name, ox + e.name.x, oy + e.name.y, Object.assign({}, e.name, { color: st.color }));
+    function drawStrip(app, B, sel) {
+      const S = A19.upgrades_strip, owned = app.game().variety.owned;
+      nine(p19(S.panel.piece), B.x, B.y, B.w, B.h, 6);
+      glyph(S.label.text, B.x + 10, B.y + 8, S.label);
+      glyph(owned.length + '/' + M.TUNING.progression.enchants.maxPerRun, B.x + 10, B.y + 20, S.count);
+      for (const e of B.slots) {
+        const st = S.slot_states[e.id ? 'filled' : 'empty'], on = !!e.id && e.id === sel;
+        if (on) framed(e.x, e.y, e.w, e.h, GOLD, '#3a2c14');
+        else g2.drawImage(p19(st.piece), e.x, e.y);
+        if (!e.id) continue;
+        const C = A19.enchantments[e.id];
+        g2.drawImage(p19(C.small.piece), e.x + 5, e.y + 4);
+        text(C.name, e.x + 26, e.y + 9, 'skb', 8, on ? GOLD : st.color);
       }
+      const L = M.UI.stripLine(app);
+      if (!L) return;
+      const w1 = M.UI.silkWidth(L.text), w2 = L.detail ? M.UI.silkWidth(L.detail) + 16 : 0, x = B.x + Math.floor((B.w - w1 - w2) / 2), y = B.y + 39;
+      text(L.text, x, y, 'skb', 8, LK.cream);
+      if (L.detail) { box(x + w1 + 7, y + 2, 2, 2, LK.edge); text(L.detail, x + w1 + 16, y, 'skb', 8, LK.bar); }
     }
 
     function drawScreen(app) {
@@ -1638,7 +1653,7 @@
         drawGame(game);
         vctx.drawImage(frame, layout.arenaX, layout.arenaY);
         const alpha = app.hudAlpha ? app.hudAlpha() : 1, extras = app.hudExtras ? app.hudExtras() : true;
-        if (alpha >= 1) drawHud(game, extras, !!app.promptOn && app.promptOn());
+        if (alpha >= 1) drawHud(game, extras, !!app.promptOn && app.promptOn(), app.screen === 'upgrades');
         else if (alpha > 0) {
           if (!fadeLayer || fadeLayer.width !== view.width || fadeLayer.height !== view.height) {
             fadeLayer = makeCanvas(view.width, view.height);

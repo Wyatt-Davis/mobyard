@@ -215,7 +215,11 @@
           { id: 'sound', label: 'SOUND ' + (app.save.muted ? 'OFF' : 'ON'), toggle: true },
           { id: 'fullscreen', label: 'FULLSCREEN ' + (app.fullscreen ? 'ON' : 'OFF'), toggle: true },
         ];
-        case 'controls': case 'upgrades': return [{ id: 'back', label: 'BACK' }];
+        case 'controls': return [{ id: 'back', label: 'BACK' }];
+        case 'upgrades': {
+          const g = app.game();
+          return (g && g.variety ? g.variety.owned : []).map((id) => ({ id, label: id.replace(/([A-Z])/g, ' $1').toUpperCase() })).concat([{ id: 'back', label: 'BACK' }]);
+        }
         case 'arenas': return [
           { id: 'arena', label: app.choice.arena }, { id: 'difficulty', label: app.choice.difficulty },
           ...(app.hasCurses() ? [{ id: 'curses', label: app.curse }] : []),
@@ -661,7 +665,7 @@
         }
         case 'finish': endRun(true); app.finished = true; go('victory'); break;
         case 'controls': { const from = app.screen === 'pause' ? 'pause' : null; go('controls'); app.controlsFrom = from; break; }
-        case 'upgrades': go('upgrades'); break;
+        case 'upgrades': go('upgrades'); app.sel = indexOf('back'); break;
         case 'back': if (app.screen === 'arenas') leaveArenas(); else if (app.screen === 'controls' && app.settings) openSettings('controls'); else if (app.screen === 'controls' && app.controlsFrom) toPause('controls'); else if (app.screen === 'upgrades') toPause('upgrades'); else if (app.screen === 'home_base') closeHome(); else { const from = app.screen; go('title', 0); if (from !== 'arenas') app.sel = indexOf('controls'); } break;
         case 'sound': app.toggleMute(); break;
         case 'fullscreen': app.onFullscreen(); break;
@@ -846,6 +850,12 @@
           continue;
         }
         const row = app.screen === 'leave_confirm' || app.screen === 'victory' || app.screen === 'enchant' || app.screen === 'reset_confirm' || (app.screen === 'gameover' && !!app.runEnd);
+        if (app.screen === 'upgrades' && items.length > 1 && (act === 'up' || act === 'down' || act === 'left' || act === 'right')) {
+          // MY-100: held enchantments sit in a row above BACK.
+          const n = items.length - 1, to = app.sel === n ? (act === 'up' ? 0 : n) : act === 'down' ? n : act === 'left' ? (app.sel + n - 1) % n : act === 'right' ? (app.sel + 1) % n : app.sel;
+          if (to !== app.sel) { app.sel = to; app.sound('menuMove'); }
+          continue;
+        }
         const more = items.length - 1;
         if (items[more].id === 'more' && (act === 'up' || act === 'down' || act === 'left' || act === 'right')) {
           // Down and Left/Right keep their old order along the button row.

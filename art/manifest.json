@@ -78291,6 +78291,200 @@
     "y": 23
    },
    "height_offset": 0
+  },
+  {
+   "file": "combo_a42/icon_fasterFire.png",
+   "frame_size": {
+    "w": 16,
+    "h": 16
+   },
+   "kind": "hud",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "combo_a42/icon_lingeringSplash.png",
+   "frame_size": {
+    "w": 16,
+    "h": 16
+   },
+   "kind": "hud",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "combo_a42/icon_moreDamage.png",
+   "frame_size": {
+    "w": 16,
+    "h": 16
+   },
+   "kind": "hud",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "combo_a42/icon_quickDispense.png",
+   "frame_size": {
+    "w": 16,
+    "h": 16
+   },
+   "kind": "hud",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "combo_a42/icon_moreAmmo.png",
+   "frame_size": {
+    "w": 16,
+    "h": 16
+   },
+   "kind": "hud",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "combo_a42/icon_multishot.png",
+   "frame_size": {
+    "w": 16,
+    "h": 16
+   },
+   "kind": "hud",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "combo_a42/icon_biggerBlast.png",
+   "frame_size": {
+    "w": 16,
+    "h": 16
+   },
+   "kind": "hud",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "combo_a42/drop_marker_0.png",
+   "frame_size": {
+    "w": 9,
+    "h": 7
+   },
+   "kind": "fx",
+   "facing": null,
+   "anchor": {
+    "x": 4,
+    "y": 7
+   },
+   "height_offset": 0,
+   "frame": 0
+  },
+  {
+   "file": "combo_a42/drop_marker_1.png",
+   "frame_size": {
+    "w": 9,
+    "h": 7
+   },
+   "kind": "fx",
+   "facing": null,
+   "anchor": {
+    "x": 4,
+    "y": 7
+   },
+   "height_offset": 0,
+   "frame": 1
+  },
+  {
+   "file": "combo_a42/empty_mark.png",
+   "frame_size": {
+    "w": 7,
+    "h": 7
+   },
+   "kind": "hud",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "combo_a42/milestone_burst_0.png",
+   "frame_size": {
+    "w": 32,
+    "h": 32
+   },
+   "kind": "fx",
+   "facing": null,
+   "anchor": {
+    "x": 16,
+    "y": 16
+   },
+   "height_offset": 14,
+   "frame": 0
+  },
+  {
+   "file": "combo_a42/milestone_burst_1.png",
+   "frame_size": {
+    "w": 32,
+    "h": 32
+   },
+   "kind": "fx",
+   "facing": null,
+   "anchor": {
+    "x": 16,
+    "y": 16
+   },
+   "height_offset": 14,
+   "frame": 1
+  },
+  {
+   "file": "combo_a42/milestone_burst_2.png",
+   "frame_size": {
+    "w": 32,
+    "h": 32
+   },
+   "kind": "fx",
+   "facing": null,
+   "anchor": {
+    "x": 16,
+    "y": 16
+   },
+   "height_offset": 14,
+   "frame": 2
+  },
+  {
+   "file": "combo_a42/milestone_burst_3.png",
+   "frame_size": {
+    "w": 32,
+    "h": 32
+   },
+   "kind": "fx",
+   "facing": null,
+   "anchor": {
+    "x": 16,
+    "y": 16
+   },
+   "height_offset": 14,
+   "frame": 3
   }
  ],
  "bolts": {
@@ -190391,5 +190585,386 @@
    }
   ],
   "readme": "pickups_a41/README-a41.md"
+ },
+ "combo_a42": {
+  "item": "MY-A42",
+  "asset_count": 14,
+  "draw_scale": 1,
+  "convention": "Hand-placed pixel art with hard alpha (0 or 255). Draw every file 1:1 (one source pixel = one pixel of the 640x400 canvas) at (round(x - anchor.x), round(y - anchor.y)), per anchor_convention. Icons and the empty mark use a top-left anchor. Age animations with game.tick (M.ticks converts seconds).",
+  "order": [
+   "fasterFire",
+   "lingeringSplash",
+   "moreDamage",
+   "quickDispense",
+   "moreAmmo",
+   "multishot",
+   "biggerBlast"
+  ],
+  "icons": {
+   "fasterFire": {
+    "file": "combo_a42/icon_fasterFire.png",
+    "frame_size": {
+     "w": 16,
+     "h": 16
+    },
+    "anchor": {
+     "x": 0,
+     "y": 0
+    },
+    "name": "FASTER FIRE",
+    "subject": "two forward chevrons"
+   },
+   "lingeringSplash": {
+    "file": "combo_a42/icon_lingeringSplash.png",
+    "frame_size": {
+     "w": 16,
+     "h": 16
+    },
+    "anchor": {
+     "x": 0,
+     "y": 0
+    },
+    "name": "LINGERING SPLASH",
+    "subject": "splash potion over a wide puddle"
+   },
+   "moreDamage": {
+    "file": "combo_a42/icon_moreDamage.png",
+    "frame_size": {
+     "w": 16,
+     "h": 16
+    },
+    "anchor": {
+     "x": 0,
+     "y": 0
+    },
+    "name": "MORE DAMAGE",
+    "subject": "broad diagonal sword"
+   },
+   "quickDispense": {
+    "file": "combo_a42/icon_quickDispense.png",
+    "frame_size": {
+     "w": 16,
+     "h": 16
+    },
+    "anchor": {
+     "x": 0,
+     "y": 0
+    },
+    "name": "QUICK DISPENSE",
+    "subject": "dispenser block firing a gold arrow"
+   },
+   "moreAmmo": {
+    "file": "combo_a42/icon_moreAmmo.png",
+    "frame_size": {
+     "w": 16,
+     "h": 16
+    },
+    "anchor": {
+     "x": 0,
+     "y": 0
+    },
+    "name": "MORE AMMO",
+    "subject": "quiver with a plus"
+   },
+   "multishot": {
+    "file": "combo_a42/icon_multishot.png",
+    "frame_size": {
+     "w": 16,
+     "h": 16
+    },
+    "anchor": {
+     "x": 0,
+     "y": 0
+    },
+    "name": "MULTISHOT",
+    "subject": "three arrows fanning out"
+   },
+   "biggerBlast": {
+    "file": "combo_a42/icon_biggerBlast.png",
+    "frame_size": {
+     "w": 16,
+     "h": 16
+    },
+    "anchor": {
+     "x": 0,
+     "y": 0
+    },
+    "name": "BIGGER BLAST",
+    "subject": "eight-point blast star"
+   }
+  },
+  "icon_backgrounds": {
+   "locked": "#16121c",
+   "earned": "#182c1c"
+  },
+  "drop_marker": {
+   "file": "combo_a42/drop_marker_0.png",
+   "frames": [
+    "combo_a42/drop_marker_0.png",
+    "combo_a42/drop_marker_1.png"
+   ],
+   "frame_size": {
+    "w": 9,
+    "h": 7
+   },
+   "anchor": {
+    "x": 4,
+    "y": 7
+   },
+   "anchor_meaning": "bottom centre, one row below the frame",
+   "frame_durations_s": [
+    0.3,
+    0.3
+   ],
+   "frame_offsets_y": [
+    -2,
+    0
+   ],
+   "loop": true,
+   "gap": 2,
+   "placement": "Above each weapon drop until collected. x = drop screen x; y = top of the drop sprite - gap + frame_offsets_y[i]. Draw outside drawPickups()."
+  },
+  "empty_mark": {
+   "file": "combo_a42/empty_mark.png",
+   "frame_size": {
+    "w": 7,
+    "h": 7
+   },
+   "anchor": {
+    "x": 0,
+    "y": 0
+   },
+   "slot_offset": {
+    "x": 15,
+    "y": 2
+   },
+   "icon_alpha": 0.35,
+   "placement": "Top-right inside a 24x38 hud_a9 hotbar slot, over the dimmed weapon icon and clear of the ammo bar and key."
+  },
+  "milestone_burst": {
+   "file": "combo_a42/milestone_burst_0.png",
+   "frames": [
+    "combo_a42/milestone_burst_0.png",
+    "combo_a42/milestone_burst_1.png",
+    "combo_a42/milestone_burst_2.png",
+    "combo_a42/milestone_burst_3.png"
+   ],
+   "frame_size": {
+    "w": 32,
+    "h": 32
+   },
+   "anchor": {
+    "x": 16,
+    "y": 16
+   },
+   "anchor_meaning": "centre of the burst",
+   "height_offset": 14,
+   "frame_durations_s": [
+    0.07,
+    0.08,
+    0.1,
+    0.12
+   ],
+   "loop": false,
+   "event": "milestone",
+   "placement": "Play once per milestone event at game.hero x,y with drawSprite(); height_offset 14 centres it on the hero body. Remove after the last frame."
+  },
+  "assets": [
+   {
+    "file": "combo_a42/icon_fasterFire.png",
+    "frame_size": {
+     "w": 16,
+     "h": 16
+    },
+    "kind": "hud",
+    "facing": null,
+    "anchor": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   {
+    "file": "combo_a42/icon_lingeringSplash.png",
+    "frame_size": {
+     "w": 16,
+     "h": 16
+    },
+    "kind": "hud",
+    "facing": null,
+    "anchor": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   {
+    "file": "combo_a42/icon_moreDamage.png",
+    "frame_size": {
+     "w": 16,
+     "h": 16
+    },
+    "kind": "hud",
+    "facing": null,
+    "anchor": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   {
+    "file": "combo_a42/icon_quickDispense.png",
+    "frame_size": {
+     "w": 16,
+     "h": 16
+    },
+    "kind": "hud",
+    "facing": null,
+    "anchor": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   {
+    "file": "combo_a42/icon_moreAmmo.png",
+    "frame_size": {
+     "w": 16,
+     "h": 16
+    },
+    "kind": "hud",
+    "facing": null,
+    "anchor": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   {
+    "file": "combo_a42/icon_multishot.png",
+    "frame_size": {
+     "w": 16,
+     "h": 16
+    },
+    "kind": "hud",
+    "facing": null,
+    "anchor": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   {
+    "file": "combo_a42/icon_biggerBlast.png",
+    "frame_size": {
+     "w": 16,
+     "h": 16
+    },
+    "kind": "hud",
+    "facing": null,
+    "anchor": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   {
+    "file": "combo_a42/drop_marker_0.png",
+    "frame_size": {
+     "w": 9,
+     "h": 7
+    },
+    "kind": "fx",
+    "facing": null,
+    "anchor": {
+     "x": 4,
+     "y": 7
+    },
+    "height_offset": 0,
+    "frame": 0
+   },
+   {
+    "file": "combo_a42/drop_marker_1.png",
+    "frame_size": {
+     "w": 9,
+     "h": 7
+    },
+    "kind": "fx",
+    "facing": null,
+    "anchor": {
+     "x": 4,
+     "y": 7
+    },
+    "height_offset": 0,
+    "frame": 1
+   },
+   {
+    "file": "combo_a42/empty_mark.png",
+    "frame_size": {
+     "w": 7,
+     "h": 7
+    },
+    "kind": "hud",
+    "facing": null,
+    "anchor": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   {
+    "file": "combo_a42/milestone_burst_0.png",
+    "frame_size": {
+     "w": 32,
+     "h": 32
+    },
+    "kind": "fx",
+    "facing": null,
+    "anchor": {
+     "x": 16,
+     "y": 16
+    },
+    "height_offset": 14,
+    "frame": 0
+   },
+   {
+    "file": "combo_a42/milestone_burst_1.png",
+    "frame_size": {
+     "w": 32,
+     "h": 32
+    },
+    "kind": "fx",
+    "facing": null,
+    "anchor": {
+     "x": 16,
+     "y": 16
+    },
+    "height_offset": 14,
+    "frame": 1
+   },
+   {
+    "file": "combo_a42/milestone_burst_2.png",
+    "frame_size": {
+     "w": 32,
+     "h": 32
+    },
+    "kind": "fx",
+    "facing": null,
+    "anchor": {
+     "x": 16,
+     "y": 16
+    },
+    "height_offset": 14,
+    "frame": 2
+   },
+   {
+    "file": "combo_a42/milestone_burst_3.png",
+    "frame_size": {
+     "w": 32,
+     "h": 32
+    },
+    "kind": "fx",
+    "facing": null,
+    "anchor": {
+     "x": 16,
+     "y": 16
+    },
+    "height_offset": 14,
+    "frame": 3
+   }
+  ],
+  "readme": "combo_a42/README-a42.md"
  }
 }

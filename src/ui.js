@@ -569,29 +569,65 @@
     return 'FROM ' + from[0] + ' + MORE';
   }
 
-  // Clickable areas for the current screen, matching what render.js draws.
-  // Where the Upgrades enchantment strip goes. On short views the authored spot would cover the
-  // bottom HUD, so the panel's footer is tightened and the strip sits just above that HUD.
+  // MY-98: the extra lines and weapons on an enchantment card.
+  const pctOf = (x) => Math.round(Math.abs(x - 1) * 100);
+  function enchantDetail(id) {
+    const ST = M.TUNING.progression.status, dot = (s) => s.mobDamage + ' DAMAGE/SEC FOR ' + s.mobTime + ' SEC';
+    return id === 'flame' ? dot(ST.fire) : id === 'venom' ? dot(ST.poison) : id === 'frost' ? pctOf(ST.slowness.mobSpeed) + '% SLOWER FOR ' + ST.slowness.mobTime + ' SEC' : id === 'knockback' ? 'NOT ON BOSSES' : null;
+  }
+  function enchantCard(id, game) {
+    const W = M.Weapons, slots = M.TUNING.progression.enchants[id].slots || [];
+    const weapons = slots.map((n) => W.ORDER[n - 1]).filter(Boolean).map((w) => ({ weapon: w, name: W.of(game, w).name.toUpperCase(), owned: !!(game.inventory[w] && game.inventory[w].owned) }));
+    const roster = game.features.biomes && M.TUNING.biomes.roster[game.arenaId];
+    const note = weapons.length && !weapons.some((w) => w.owned) ? 'WEAPON NOT FOUND YET' : id === 'blastGuard' && roster && roster.creeper.id !== 'creeper' ? 'ONLY TNT EXPLODES HERE' : null;
+    return { id, name: M.ART.enchants_a19.enchantments[id].name, lines: M.Variety.describe(id, game), detail: enchantDetail(id), weapons, note };
+  }
+  function pickContext(game) {
+    const held = game.variety.owned.slice(), max = M.TUNING.progression.enchants.maxPerRun;
+    return { text: 'PICK ' + Math.min(max, held.length + 1) + ' OF ' + max, held };
+  }
+  const pickCards = () => M.ART.enchants_a19.pick.layout.elements.filter((e) => e.type === 'enchant_card').map((e) => ({ index: e.index, x: e.x, y: PICK.cardY, w: e.w, h: PICK.cardH }));
+
+  // MY-100: COMBO UNLOCKS, rebuilt in 640x400 coordinates.
+  function comboEffect(ms) {
+    if (ms.weapon) return 'DROPS FOR KEY ' + M.Weapons.hotbarPos(ms.weapon);
+    switch (ms.upgrade) {
+      case 'fasterFire': return 'COOLDOWN -' + pctOf(ms.cooldownScale) + '%';
+      case 'moreDamage': return 'DAMAGE +' + pctOf(ms.damageScale) + '%';
+      case 'moreAmmo': return 'MAX AMMO +' + pctOf(ms.ammoScale) + '%' + (ms.refill ? ' + REFILL' : '');
+      case 'multishot': return ms.bolts + ' SHOTS FOR ' + ms.ammoCost + ' AMMO';
+      case 'biggerBlast': return 'BLAST RADIUS +' + pctOf(ms.radiusScale) + '%';
+      case 'lingeringSplash': return 'SPLASH RADIUS +' + pctOf(ms.splashScale) + '%';
+      case 'quickDispense': return 'FASTER SHOTS, LASTS +' + pctOf(ms.lifetimeScale) + '%';
+      default: return '';
+    }
+  }
+  function comboRows(game) {
+    const W = M.Weapons, next = W.nextMilestone(game), per = Math.ceil(W.MILESTONES.length / 2), K = COMBO;
+    return W.MILESTONES.map((ms, i) => {
+      const got = game.score.reached.includes(ms.at), lying = got && ms.weapon && game.pickups.some((p) => p.kind === 'weapon' && p.weapon === ms.weapon);
+      const state = lying ? 'ground' : got ? 'earned' : ms === next ? 'next' : 'locked';
+      const icon = ms.upgrade && M.ART.combo_a42 ? M.ART.combo_a42.icons[ms.upgrade].file : null;
+      return { at: ms.at, weapon: ms.weapon || null, upgrade: ms.upgrade || null, icon, name: W.milestoneName(ms, game), effect: comboEffect(ms), state, status: K.status[state],
+        x: K.rowX + Math.floor(i / per) * (K.rowW + K.colGap), y: K.rowY + (i % per) * K.step, w: K.rowW, h: K.rowH };
+    });
+  }
+  const COMBO_BACK = { x: 250, y: 350, w: 140, h: MENU_H };
   function stripLayout(app, L) {
     const g = app.game && app.game();
     if (!g || !g.variety) return null;
-    const A = M.ART, S = A.enchants_a19.upgrades_strip, U = A.upgrades_screen;
-    const ox = Math.floor((L.viewW - U.canvas.w) / 2), oy = Math.floor((L.viewH - U.canvas.h) / 2);
-    const hud = [A.hud_edge.pieces.weapon, A.hud_a9.pieces.hotbar, A.hud_a9.pieces.boss_bar, A.pearl_a23.hud].map((p) => {
-      const q = M.Surround.place(p, L.viewW, L.viewH);
-      return { x: q.x, y: q.y, w: p.frame_size.w, h: p.frame_size.h };
-    });
-    const x = ox + S.x, y = oy + S.y;
-    const hit = hud.filter((r) => x < r.x + r.w && r.x < x + S.w && y < r.y + r.h && r.y < y + S.h);
-    if (!hit.length) return { ox, oy, x, y, w: S.w, h: S.h, compact: false, back: 0, divider: 0, panelH: U.pieces.panel_upgrades.frame_size.h };
-    const top = Math.min(...hit.map((r) => r.y)) - 3 - S.h - oy;
-    const els = U.layout.elements;
-    const panel = els.find((e) => e.piece === 'panel_upgrades'), back = els.find((e) => e.type === 'menu_item');
-    const div = els.find((e) => e.piece === 'divider_upgrades');
-    const rows = Math.max(...els.filter((e) => e.type === 'upgrade_row').map((e) => e.y + e.h));
-    const end = top - 3, by = end - 5 - back.h, dy = Math.floor((rows + by) / 2);
-    return { ox, oy, x, y: oy + top, w: S.w, h: S.h, compact: true, back: by - back.y, divider: dy - div.y, panelH: end - panel.y };
+    const ox = L.arenaX, oy = L.arenaY, S = COMBO.strip;
+    const slots = Array.from({ length: M.TUNING.progression.enchants.maxPerRun }, (_, i) => ({ id: g.variety.owned[i] || null, x: ox + S.slotX + i * (S.slotW + 6), y: oy + S.y + 6, w: S.slotW, h: 24 }));
+    return { ox, oy, x: ox + COMBO.rowX, y: oy + S.y, w: COMBO.rowW * 2 + COMBO.colGap, h: S.h, slots };
   }
+  // What the strip's line says: the focused enchantment's card text, or how to get one.
+  function stripLine(app) {
+    const g = app.game(), held = g.variety.owned, it = app.items()[app.sel];
+    if (!held.length) return { text: COMBO.empty, detail: null };
+    if (!it || !held.includes(it.id)) return null;
+    return { text: M.Variety.describe(it.id, g).join(' '), detail: enchantDetail(it.id) };
+  }
+  // Clickable areas for the current screen, matching what render.js draws.
   const HOME_TYPES = ['menu_item', 'tab', 'upgrade_row', 'chip', 'shop_row', 'goal_row', 'hero_card', 'weapon_card', 'look_row', 'beacon_row', 'view_switch', 'enchant_row', 'mastery_row', 'mob_row', 'trade_row'];
   function areas(app, L) {
     const art = M.ART, out = [];
@@ -611,8 +647,8 @@
         out.push(Object.assign({ kind: 'item', index: i, id: it.id }, r));
       });
     } else if (app.screen === 'enchant') {
-      for (const e of art.enchants_a19.pick.layout.elements) {
-        if (e.type !== 'enchant_card' || !items[e.index]) continue;
+      for (const e of pickCards()) {
+        if (!items[e.index]) continue;
         out.push({ kind: 'item', index: e.index, id: items[e.index].id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h });
       }
     } else if (app.screen === 'home_base' || app.screen === 'reset_confirm') {
@@ -628,11 +664,16 @@
         for (const s of yardStations(app)) for (const [part, r] of [['station', s], ['sign', s.sign]])
           out.push({ kind: s.locked ? 'later' : 'station', part, index: s.locked ? Math.max(0, app.sel || 0) : items.findIndex((it) => it.id === s.id), id: s.id, x: L.arenaX + r.x, y: L.arenaY + r.y, w: r.w, h: r.h });
       }
-    } else if (app.screen === 'arenas' || app.screen === 'upgrades') {
-      const S = app.screen === 'arenas' ? M.UI.arenaSelect(art, app) : art.upgrades_screen;
+    } else if (app.screen === 'upgrades') {
+      const S = stripLayout(app, L);
+      items.forEach((it, index) => {
+        const r = it.id === 'back' ? Object.assign({}, COMBO_BACK, { x: L.arenaX + COMBO_BACK.x, y: L.arenaY + COMBO_BACK.y }) : S && S.slots.find((q) => q.id === it.id);
+        if (r) out.push({ kind: 'item', index, id: it.id, x: r.x, y: r.y, w: r.w, h: r.h });
+      });
+    } else if (app.screen === 'arenas') {
+      const S = M.UI.arenaSelect(art, app);
       for (const e of S.layout.elements) {
-        const st = app.screen === 'upgrades' && e.type === 'menu_item' ? stripLayout(app, L) : null;
-        const r = { x: L.arenaX + e.x, y: L.arenaY + e.y + (st ? st.back : 0), w: e.w, h: e.h };
+        const r = { x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h };
         if (e.type === 'arena_card') out.push(Object.assign({ kind: 'arena', index: 0, id: e.arena }, r));
         else if (e.type === 'difficulty_option') out.push(Object.assign({ kind: 'difficulty', index: 1, id: e.id }, r));
         else if (e.type === 'curse_toggle') out.push(Object.assign({ kind: 'curse', index: items.findIndex((it) => it.id === 'curses'), id: e.curse }, r));
@@ -727,7 +768,8 @@
   }
   const PEARL_REVEAL = { iconX: 32, iconY: 24, x: 46, y: 26 };
   // MY-88: enchant pick footer and the Arena select info spot.
-  const PICK = { hint: 'ARROWS + ENTER, OR CLICK A CARD', revealY: 287, hintY: 298 };
+  const PICK = { hint: 'ARROWS + ENTER, OR CLICK A CARD', x: 40, y: 36, w: 560, h: 310, titleY: 50, countY: 78, cardY: 96, cardH: 200, dividerY: 306, aloneY: 319, revealY: 313, hintY: 324,
+    icon: 22, name: 75, desc: 94, detail: 122, weapons: 138, note: 174, dim: 0.4 };
   const INFO = { right: 608, y1: 23, y2: 33, max: 180, gap: 4 };
   const LOCK_IN = { nether: 'IN OVERWORLD', end: 'IN THE NETHER' };
   function lockReason(arena) {
@@ -753,7 +795,9 @@
     return Object.assign(at, { locked: false, title, color: CREAM, goal, icon });
   }
   // MY-81: the in-run upgrades screen.
-  const COMBO = { title: 'COMBO UNLOCKS', titleY: 60, subY: 82, gap: 16, subs: ['REACH THE xN COMBO IN A RUN TO UNLOCK EACH ONE', 'CHAIN KILLS TO RAISE YOUR COMBO'] };
-  M.UI = { END, LIST, endLayout, listLayout, endStats, victoryHelp, causeText, nextGoal, wrap2, PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  const COMBO = { title: 'COMBO UNLOCKS', x: 16, y: 30, w: 608, h: 356, titleY: 42, subY: 65, gap: 16, rowX: 32, rowY: 80, rowW: 284, rowH: 32, step: 34, colGap: 8,
+    strip: { y: 288, h: 54, slotX: 136, slotW: 112 }, back: COMBO_BACK, empty: 'BEAT A BOSS WAVE TO PICK ONE',
+    status: { earned: 'EARNED', locked: 'LOCKED', next: 'NEXT', ground: 'ON THE GROUND' }, subs: ['REACH THE xN COMBO IN A RUN TO UNLOCK EACH ONE', 'CHAIN KILLS TO RAISE YOUR COMBO'] };
+  M.UI = { enchantDetail, enchantCard, pickContext, pickCards, comboEffect, comboRows, stripLine, END, LIST, endLayout, listLayout, endStats, victoryHelp, causeText, nextGoal, wrap2, PICK, INFO, arenaInfo, controlsLayout, LEAVE, pauseSummary, leaveText, COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();
