@@ -331,6 +331,12 @@
       let b = textCache.get(key);
       if (b) return b;
       const css = (font === 'skb' ? '700 ' : '400 ') + size + 'px "' + (font === 'ps' ? 'Mobyard Press' : 'Mobyard Silk') + '"';
+      if (art.pct_a52 && String(str).includes('%')) {
+        b = pctBitmap(String(str), font, size, color, css);
+        if (textCache.size > 800) textCache.clear();
+        textCache.set(key, b);
+        return b;
+      }
       const probe = makeCanvas(1, 1).getContext('2d');
       probe.font = css;
       const adv = Math.round(probe.measureText(str).width);
@@ -364,6 +370,64 @@
       if (textCache.size > 800) textCache.clear();
       textCache.set(key, b);
       return b;
+    }
+    // MY-138: the % bitmap for a font and size; other sizes scale the nearest one by a whole factor.
+    function pctGlyph(font, size) {
+      const P = art.pct_a52, f = font === 'ps' ? 'ps' : 'skb';
+      if (P[f + size]) return { g: P[f + size], k: 1 };
+      let best = null;
+      for (const key of Object.keys(P)) {
+        if (!key.startsWith(f)) continue;
+        const base = +key.slice(f.length), k = Math.max(1, Math.round(size / base)), miss = Math.abs(base * k - size);
+        if (!best || miss < best.miss || (miss === best.miss && k < best.k)) best = { g: P[key], k, miss };
+      }
+      return best;
+    }
+    // Draws a string in segments around each %. top and h come from the other glyphs, so the line keeps its baseline.
+    function pctBitmap(str, font, size, color, css) {
+      const { g: G, k } = pctGlyph(font, size), step = G.advance * k, gw = G.rows[0].length * k, gh = G.rows.length * k;
+      const probe = makeCanvas(1, 1).getContext('2d');
+      probe.font = css;
+      const parts = str.split('%'), marks = [];
+      let pen = 0;
+      const xs = parts.map((p, i) => { const x = pen; pen += probe.measureText(p).width; if (i < parts.length - 1) { marks.push(Math.round(pen) + G.left * k); pen += step; } return x; });
+      const adv = Math.round(pen), w = Math.ceil(pen) + 2, pad = Math.max(0, -G.top * k) + size, h = pad + size + 4 + gh;
+      const c = makeCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true });
+      c.line = str; // the whole string, since it is drawn in segments
+      const paint = (ctx, ink) => { ctx.font = css; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = ink; parts.forEach((p, i) => { if (p) ctx.fillText(p, xs[i], pad + size + 1); }); };
+      const ink = (ctx, cw) => {
+        const data = ctx.getImageData(0, 0, cw, h), px = data.data;
+        let top = h, bottom = -1, right = -1, left = cw;
+        for (let y = 0; y < h; y++) for (let x = 0; x < cw; x++) if (px[(y * cw + x) * 4 + 3] >= 128) {
+          if (y < top) top = y; if (y > bottom) bottom = y; if (x > right) right = x; if (x < left) left = x;
+        }
+        return { data, px, top, bottom, right, left };
+      };
+      paint(g, '#fff');
+      let m = null, cap = null;
+      try {
+        m = ink(g, w);
+        const ref = makeCanvas(size * 2 + 2, h).getContext('2d', { willReadFrequently: true });
+        ref.font = css; ref.textBaseline = 'alphabetic'; ref.fillStyle = '#fff'; ref.fillText('H', 0, pad + size + 1);
+        cap = ink(ref, size * 2 + 2);
+      } catch (e) { m = null; }
+      let top, bottom, left, right;
+      if (m) {
+        const r = parseInt(color.slice(1, 3), 16), gg = parseInt(color.slice(3, 5), 16), bl = parseInt(color.slice(5, 7), 16), px = m.px;
+        for (let i = 0; i < px.length; i += 4) { if (px[i + 3] >= 128) { px[i] = r; px[i + 1] = gg; px[i + 2] = bl; px[i + 3] = 255; } else px[i + 3] = 0; }
+        g.putImageData(m.data, 0, 0);
+        const own = m.bottom >= 0, src = own ? m : cap;
+        top = src.top; bottom = src.bottom;
+        if (cap.bottom < 0) cap = { top };
+        left = Math.min(own ? m.left : w, marks[0]); right = Math.max(m.right, marks[marks.length - 1] + gw - 1);
+      } else {
+        g.clearRect(0, 0, w, h); paint(g, color);
+        top = pad + 1; bottom = pad + size; cap = { top }; left = 0; right = w - 3;
+      }
+      const y0 = cap.top + G.top * k;
+      g.fillStyle = color;
+      for (const x0 of marks) G.rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '#') g.fillRect(x0 + x * k, y0 + y * k, k, k); });
+      return { c, top, left, adv, h: Math.max(1, bottom - top + 1), w: right + 1 };
     }
     function text(str, x, y, font, size, color, align) {
       const b = textBitmap(str, font, size, color);
@@ -1045,18 +1109,21 @@
           fill(x + (on ? 2 : 1), yy + (on ? 2 : 1), w - (on ? 4 : 2), 24 - (on ? 4 : 2), on ? '#5a1c20' : '#3a1418');
         } else nine(piece(st.piece), x, yy, w, 24, 3);
         const dip = feel(app, it.leave ? { id: it.id, danger: true } : it, on, st, x, yy, w, 24);
-        if (it.volume) { drawVolume(it, app.save.volume[it.volume], { x, y: yy }, st.color, dip, app.pressed ? app.pressed() : null); return; }
+        if (it.volume) { drawVolume(it, app.save.volume[it.volume], { x, y: yy }, st.color, dip, app.pressed ? app.pressed() : null, M.UI.PAUSE, !!app.hover && app.overLabel === it.id); return; }
         const font = it.label.length > 16 ? 'skb' : 'ps';
         const ink = danger ? '#ffd0c4' : st.color, b = textBitmap(it.label, font, 8, ink);
         text(it.label, side ? x + w / 2 : cx, yy + Math.floor((24 - b.h) / 2) + dip, font, 8, ink, 'center');
       });
     }
     // MY-86: label, minus, ten steps, percent, plus.
-    function drawVolume(it, v, r, color, dip = 0, held = null, V = M.UI.PAUSE) {
+    function drawVolume(it, v, r, color, dip = 0, held = null, V = M.UI.PAUSE, over = false) {
       const ty = V.mid || 9, o = V.mid ? -1 : 0, cw = V.cell || 6;
-      text(M.UI.VOLUME[it.id][1], r.x + V.label, r.y + ty + dip, 'skb', 8, color);
+      // MY-135: hover underlines the label.
+      const lx = r.x + V.label, ly = r.y + ty + (held && held.kind === 'vol_mute' && held.id === it.id ? 1 : dip);
+      const lb = text(M.UI.VOLUME[it.id][1], lx, ly, 'skb', 8, color);
+      if (over) box(lx, ly + lb.h + 2, lb.w, 1, color);
       for (const b of M.UI.volumeButtons(r, V)) {
-        const up = b.kind === 'vol_up', c = (up ? v >= 100 : v <= 0) ? LK.bevel : color;
+        const up = b.kind === 'vol_up', c = (it.off ? !up : up ? v >= 100 : v <= 0) ? LK.bevel : color;
         framed(b.x, b.y, b.w, b.h, c, LK.fill);
         const d = held && held.kind === b.kind && held.id === it.id ? 1 : 0;
         box(b.x + 4 + o, b.y + 7 + o + d, 8, 2, c);
@@ -1065,9 +1132,10 @@
       for (let k = 0; k < 10; k++) {
         const sx = r.x + V.bar + k * V.step;
         box(sx, r.y + ty - 2, cw, 10, LK.shadow);
-        box(sx + 1, r.y + ty - 1, cw - 2, 8, k < v / 10 ? LK.bar : LK.cap);
+        if (it.off && k < v / 10) { box(sx + 1, r.y + ty - 1, cw - 2, 8, LK.bar); box(sx + 2, r.y + ty, cw - 4, 6, LK.shadow); }
+        else box(sx + 1, r.y + ty - 1, cw - 2, 8, k < v / 10 ? LK.bar : LK.cap);
       }
-      text(v + '%', r.x + V.pct, r.y + ty, 'skb', 8, color, 'right');
+      text(it.off ? 'MUTED' : v + '%', r.x + V.pct, r.y + ty, 'skb', 8, color, 'right');
     }
 
     function drawArenaSelect(app) {
@@ -1673,7 +1741,7 @@
           const it = items[i], f = i === app.sel;
           if (it.danger) rect(e.x, e.y, e.w, e.h, '#3a1418', f ? GOLD : '#c0504a');
           else rect(e.x, e.y, e.w, e.h, f ? '#3a2c14' : PANEL, f ? GOLD : '#bfb4a0');
-          if (it.volume) { drawVolume(it, s.volume[it.volume], { x: ox + e.x, y: oy + e.y }, f ? GOLD : CREAM, 0, app.pressed ? app.pressed() : null, M.UI.GEAR_VOL); return; }
+          if (it.volume) { drawVolume(it, s.volume[it.volume], { x: ox + e.x, y: oy + e.y }, f ? GOLD : CREAM, 0, app.pressed ? app.pressed() : null, M.UI.GEAR_VOL, !!app.hover && app.overLabel === it.id); return; }
           text(it.label, ox + e.x + e.w / 2, oy + e.y + 6, 'skb', 8, it.danger ? '#ffd0c4' : f ? GOLD : CREAM, 'center');
         });
       }

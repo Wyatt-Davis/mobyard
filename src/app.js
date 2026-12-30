@@ -245,7 +245,7 @@
         ];
         case 'pause': return [
           { id: 'resume', label: 'RESUME' }, { id: 'upgrades', label: 'COMBO UNLOCKS' }, { id: 'controls', label: 'CONTROLS' },
-          { id: 'music_vol', label: 'MUSIC ' + app.save.volume.music + '%', volume: 'music' }, { id: 'sfx_vol', label: 'EFFECTS ' + app.save.volume.sfx + '%', volume: 'sfx' },
+          volumeItem('music', 'MUSIC'), volumeItem('sfx', 'EFFECTS'),
           { id: 'restart', label: 'RESTART', leave: true }, { id: 'quit', label: 'QUIT TO TITLE', leave: true },
         ];
         case 'leave_confirm': return [{ id: 'cancel', label: 'CANCEL' }, { id: 'confirm', label: app.leaving === 'restart' ? 'RESTART' : 'QUIT', danger: true }];
@@ -257,7 +257,7 @@
         case 'home_base': {
         if (app.settings) return [
           { id: 'sound', label: 'SOUND: ' + (app.save.muted ? 'OFF' : 'ON'), toggle: true },
-          { id: 'music_vol', label: 'MUSIC ' + app.save.volume.music + '%', volume: 'music' }, { id: 'sfx_vol', label: 'EFFECTS ' + app.save.volume.sfx + '%', volume: 'sfx' },
+          volumeItem('music', 'MUSIC'), volumeItem('sfx', 'EFFECTS'),
           { id: 'fullscreen', label: 'FULLSCREEN: ' + (app.fullscreen ? 'ON' : 'OFF'), toggle: true },
           { id: 'controls', label: 'CONTROLS' },
           { id: 'reset_progress', label: 'RESET PROGRESS...', danger: true },
@@ -342,11 +342,12 @@
       (app.screen === 'enchant' && app.pickTicks <= M.ticks(E.gameOverDelay));
     app.hoverAt = (t) => {
       if (app.playPress) return;
+      app.overLabel = t && t.kind === 'vol_mute' && !guarded() ? t.id : null;
       if (!t || app.screen === 'playing' || t.kind === 'close') { app.hover = null; return; }
       if (t.kind === 'station' && (app.screen !== 'home_base' || app.settings || !app.tabs().includes(t.id))) { app.hover = null; return; }
       if (t.kind === 'later' || t.kind === 'welcome') { app.hover = null; return; }
       if (guarded()) return;
-      const key = (t.kind === 'arrow' || t.kind === 'vol_down' || t.kind === 'vol_up' ? 'item' : t.kind) + ':' + t.id;
+      const key = (t.kind === 'arrow' || t.kind === 'vol_down' || t.kind === 'vol_up' || t.kind === 'vol_mute' ? 'item' : t.kind) + ':' + t.id;
       if (app.hover === key) return;
       app.hover = key;
       if (t.kind === 'station') { if (app.sel !== t.index) app.sound('menuMove'); return; } // MY-74: hovering a station leaves keyboard focus alone
@@ -364,7 +365,7 @@
       if (app.unlockList || t.kind === 'list_back') { if (!app.unlockList || t.kind !== 'list_back') return false; closeList(); return true; }
       if (t.kind === 'close') { if (!app.settings || app.screen !== 'home_base') return false; closeSettings(); return true; }
       if (app.screen === 'home_base' && (app.settings || ['reset_progress', 'sound', 'music_vol', 'sfx_vol', 'fullscreen', 'controls'].includes(t.id)) &&
-        (!['item', 'vol_down', 'vol_up'].includes(t.kind) || !app.items().some((i) => i.id === t.id))) return false;
+        (!['item', 'vol_down', 'vol_up', 'vol_mute'].includes(t.kind) || !app.items().some((i) => i.id === t.id))) return false;
       if (t.kind === 'later' || t.kind === 'welcome') {
         if (app.screen !== 'home_base') return false;
         if (t.kind === 'welcome') { const was = !!app.welcome; app.welcome = null; return was; }
@@ -380,6 +381,7 @@
       app.sel = t.index; moved();
       if (t.kind === 'arrow') { const it = app.items()[t.index]; if (!it || !it.pick) return false; browse(it.pick, t.dir); }
       else if (t.kind === 'vol_down' || t.kind === 'vol_up') { const it = app.items()[t.index]; if (!it || !it.volume) return false; app.setVolume(it.volume, t.kind === 'vol_up' ? 1 : -1); }
+      else if (t.kind === 'vol_mute') { const it = app.items()[t.index]; if (!it || !it.volume) return false; app.toggleChannel(it.volume); }
       else if (t.kind === 'arena') { if (app.choice.arena !== t.id) app.sound('menuMove'); app.choice.arena = t.id; hazardLine(); }
       else if (t.kind === 'difficulty') { const d = okDiff(t.id); if (app.choice.difficulty !== d) app.sound('toggle'); app.choice.difficulty = d; }
       else if (t.kind === 'curse') { app.curse = t.id; toggleCurse(); }
@@ -420,11 +422,29 @@
 
     // Music and Effects volume, 0–100% in steps of 10, clamped at both ends.
     app.setVolume = (k, dir) => {
+      if (app.channelMuted(k)) { if (dir > 0) app.toggleChannel(k); return; }
       const v = app.save.volume, n = Math.max(0, Math.min(100, v[k] + 10 * dir));
       if (n === v[k]) return;
       v[k] = n;
-      persist(); if (opts.onVolume) opts.onVolume(Object.assign({}, v)); app.sound('toggle');
+      persist(); if (opts.onVolume) opts.onVolume(app.heardVolume()); app.sound('toggle');
     };
+    // MY-135: a muted channel keeps its level and sends 0.
+    app.overLabel = null;
+    app.channelMuted = (k) => !!(app.save.channelMute && app.save.channelMute[k]);
+    app.heardVolume = () => ({ music: app.channelMuted('music') ? 0 : app.save.volume.music, sfx: app.channelMuted('sfx') ? 0 : app.save.volume.sfx });
+    function volumeItem(k, name) {
+      const off = app.channelMuted(k);
+      return { id: k + '_vol', label: name + ' ' + (off ? 'MUTED' : app.save.volume[k] + '%'), volume: k, off };
+    }
+    app.toggleChannel = (k) => {
+      const v = app.save.volume, m = Object.assign({}, app.save.channelMute), off = !m[k] && v[k] > 0;
+      if (v[k] === 0) v[k] = 10;
+      if (off) m[k] = true; else delete m[k];
+      if (Object.keys(m).length) app.save.channelMute = m; else delete app.save.channelMute;
+      persist(); if (opts.onVolume) opts.onVolume(app.heardVolume());
+      if (!off) app.sound('toggle');
+    };
+    if (app.save.channelMute && opts.onVolume) opts.onVolume(app.heardVolume());
     app.toggleMute = () => { app.save.muted = !app.save.muted; persist(); if (opts.onMute) opts.onMute(app.save.muted); if (!app.save.muted) app.sound('toggle'); };
     app.start = (arena = app.choice.arena, difficulty = app.choice.difficulty) => {
       if (!app.isOpen(okArena(arena))) { app.sound('deny'); return false; }
@@ -860,6 +880,7 @@
           if (act === 'up' || act === 'down') { app.hover = null; app.sel = (app.sel + (act === 'up' ? -1 : 1) + items.length) % items.length; app.sound('menuMove'); }
           else if ((act === 'left' || act === 'right') && items[app.sel].volume) app.setVolume(items[app.sel].volume, act === 'left' ? -1 : 1);
           else if ((act === 'left' || act === 'right') && items[app.sel].toggle) activate(items[app.sel].id);
+          else if (M.Input.CONFIRM.has(k) && items[app.sel].volume) { if (held.has(k)) app.suppress.add(k); app.toggleChannel(items[app.sel].volume); break; }
           else if (M.Input.CONFIRM.has(k)) { activate(items[app.sel].id, held.has(k) ? k : null); break; }
           else if (k === 'Escape') { closeSettings(); break; }
           continue;
@@ -952,6 +973,7 @@
         else if (act === 'down' || (row && act === 'right')) { app.sel = (app.sel + 1) % items.length; if (items.length > 1) app.sound('menuMove'); }
         else if ((act === 'left' || act === 'right') && items[app.sel].volume) app.setVolume(items[app.sel].volume, act === 'left' ? -1 : 1);
         else if ((act === 'left' || act === 'right') && items[app.sel].toggle) activate(items[app.sel].id);
+        else if (M.Input.CONFIRM.has(k) && items[app.sel].volume) { if (held.has(k)) app.suppress.add(k); app.toggleChannel(items[app.sel].volume); break; }
         else if (M.Input.CONFIRM.has(k)) { activate(items[app.sel].id, held.has(k) ? k : null); break; }
         else if (k === 'Escape' || (app.screen === 'pause' && k === 'KeyP')) {
           if (app.screen === 'controls') { if (app.settings) { openSettings('controls'); break; } if (app.controlsFrom) { toPause('controls'); break; } go('title'); app.sel = indexOf('controls'); }

@@ -27,22 +27,91 @@
   // MY8 hotbar: display order follows unlock order; internal slot keys keep their meaning.
   const HOTBAR = Object.freeze(['bow', 'sword', 'potion', 'crossbow', 'dispenser', 'tnt']);
   const hotbarPos = (w) => HOTBAR.indexOf(w) + 1;
-  // Mouse wheel: accumulates deltaY (pixels; lines are scaled by the caller) and returns whole notches, at most one per 80 ms.
-  function createWheel(o = {}) {
-    const notch = o.notch || 100, gap = o.gapMs || 80;
-    let acc = 0, last = -Infinity;
+  // MY-136, MY-141 mouse wheel: one step per discrete notch and one per stream (a trackpad flick or a smooth-scroll burst).
+  const WHEEL = Object.freeze({ mac: 4.000244140625, notch: 40, tickMin: 20, follow: 50, followMax: 200, step: 12, gap: 130,
+    decay: 0.5, rise: 2, share: 0.35, floor: 2.5, small: 24, short: 16, pause: 50, pauseX: 3, pauseN: 6, frame: 25, spinMin: 8, creep: 3, creepStep: 20 });
+  // Chrome divides wheel deltas by its page zoom.
+  const ZOOMS = [0.8, 0.9, 1.1, 1.25, 1.5, 0.5, 0.67, 2 / 3, 0.75, 1.75, 2, 2.5, 3];
+  const macStep = (a, zoomed) => {
+    if (Number.isInteger(a)) return false;
+    const n = Math.round(a / WHEEL.mac);
+    if (n >= 1 && Math.abs(a - n * WHEEL.mac) < 0.0001 + a * 2e-6) return true;
+    return zoomed && ZOOMS.some((z) => Math.abs(a - WHEEL.mac / z) < 0.00002);
+  };
+  function createWheel() {
+    let last = -Infinity, notchAt = -Infinity, notchDir = 0, notchSize = 0, spin = false;
+    let stream, dir, acc, locked, peak, low, back, hist, count, beat;
+    const clear = () => { stream = false; dir = 0; acc = 0; locked = false; peak = 0; low = 0; back = 0; hist = []; count = 0; beat = 0; };
+    clear();
+    const lock = (s, a, top = a) => { dir = s; locked = true; peak = top; low = top; back = 0; hist = [a]; };
+    const small = () => peak <= WHEEL.small && count <= WHEEL.short;
+    function feed(d, mode, now, ticks, dpr) {
+      if (!Number.isFinite(d) || d === 0) return 0;
+      const s = Math.sign(d), a = Math.abs(d), since = now - last, after = now - notchAt;
+      if (since > WHEEL.gap) clear();
+      // A pause well beyond a short burst's own cadence ends that burst.
+      else if (locked && (small() || (count <= WHEEL.short && hist[hist.length - 1] <= peak * WHEEL.decay)) && count >= WHEEL.pauseN && since >= WHEEL.pause && since >= beat * WHEEL.pauseX) clear();
+      last = now;
+      const t = Math.abs(ticks || 0);
+      // macOS reports three ticks per pixel for mouse and trackpad alike, and a synthetic event one.
+      // Automated input stamps 120 ticks on every event, so ticks alone don't make a small or mid-stream event a notch.
+      const whole = t >= 120 && t % 120 === 0 && Math.abs(t - 3 * a) > 1 && Math.abs(t - a) > 1 && a >= WHEEL.tickMin;
+      const mac = mode !== 1 && mode !== 2 && macStep(a, !stream);
+      let discrete = mode === 1 || mode === 2 || mac;
+      // Accelerated macOS deltas follow the slow notch's signature and are no fixed multiple of it.
+      if (spin && after <= WHEEL.followMax && a >= WHEEL.spinMin) discrete = true;
+      if (!discrete && !stream) {
+        const big = a >= Math.max(24, Math.min(WHEEL.notch, 48 / (dpr > 1 ? dpr : 1)));
+        // A run that opens under 40 px and changes size a frame later is a swipe, even on a high-density screen.
+        const swipe = after < WHEEL.frame && s === notchDir && notchSize < WHEEL.notch && a !== notchSize && !whole;
+        if (swipe) { stream = true; count = 2; beat = since; lock(s, a, Math.max(a, notchSize)); hist = [notchSize, a]; notchAt = -Infinity; return 0; }
+        if (whole && (since >= WHEEL.follow || a === notchSize || a >= WHEEL.notch)) discrete = true;
+        else if (big || (after <= WHEEL.followMax && since >= WHEEL.follow)) discrete = true;
+        // Small deltas right behind a large one: that one opened a stream and has already stepped.
+        else if (after <= WHEEL.gap && s === notchDir) { stream = true; count = 2; beat = since; lock(s, a, notchSize); hist = [notchSize, a]; return 0; }
+      }
+      if (discrete) { spin = mac || (spin && after <= WHEEL.followMax); clear(); notchAt = now; notchDir = s; notchSize = a; return s; }
+      if (stream) beat = count > 1 ? beat * 0.7 + since * 0.3 : since;
+      stream = true; notchAt = -Infinity; spin = false; count++;
+      if (!locked) {
+        if (s !== dir) { dir = s; acc = 0; peak = 0; }
+        acc += a; peak = Math.max(peak, a);
+        // A creep of 1-3 px events needs a little more travel.
+        if (acc < (peak <= WHEEL.creep ? WHEEL.creepStep : WHEEL.step)) return 0;
+        lock(s, a, peak);
+        return s;
+      }
+      if (s !== dir) {
+        back += a;
+        if (back < WHEEL.step) return 0;
+        lock(s, a); count = 1;
+        return s;
+      }
+      back = 0;
+      hist.push(a); if (hist.length > 3) hist.shift();
+      const n = hist.length, b = hist[n - 2];
+      // Judge levels held over several events, so one brief dip or spike changes nothing.
+      const held = Math.min(a, b), mean = (a + b) / 2;
+      if (low <= peak * WHEEL.decay && held >= Math.max(low * WHEEL.rise, peak * WHEEL.share, WHEEL.floor)) {
+        lock(s, a, a); hist = [b, a]; count = 2;
+        return s;
+      }
+      if (mean > peak) peak = low = mean;
+      else {
+        const dip = small() ? Math.max(a, b) : n > 2 ? Math.max(a, b, hist[0]) : Infinity;
+        if (dip < low) low = dip;
+      }
+      return 0;
+    }
     return {
-      add(deltaY, mode, now) {
-        const px = mode === 1 ? deltaY * 33 : mode === 2 ? deltaY * 400 : deltaY;
-        if (Math.sign(px) !== Math.sign(acc)) acc = 0;
-        acc += px;
-        if (Math.abs(acc) < notch * 0.5 && Math.abs(px) < notch * 0.5) return 0;
-        if (now - last < gap) { acc = 0; return 0; }
-        const step = Math.sign(acc);
-        acc = 0; last = now;
-        return step;
+      add(deltaY, mode, now) { return feed(deltaY, mode, now, 0, 1); },
+      event(e, now) {
+        if (e.ctrlKey) return 0;
+        const x = e.deltaX || 0, y = e.deltaY || 0, wide = Math.abs(x) > Math.abs(y);
+        if (wide && !e.shiftKey) return 0;
+        return feed(wide ? x : y, e.deltaMode, now, wide ? e.wheelDeltaX : e.wheelDeltaY, e.devicePixelRatio || 1);
       },
-      reset() { acc = 0; },
+      reset() { clear(); last = notchAt = -Infinity; notchDir = notchSize = 0; spin = false; },
     };
   }
   const UPGRADE_NAMES = { fasterFire: 'FASTER FIRE', moreDamage: 'MORE DAMAGE', moreAmmo: 'MORE AMMO', multishot: 'MULTISHOT', biggerBlast: 'BIGGER BLAST',

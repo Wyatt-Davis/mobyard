@@ -13605,7 +13605,7 @@
   {
    "file": "screens/logo.png",
    "frame_size": {
-    "w": 342,
+    "w": 330,
     "h": 63
    },
    "kind": "screen",
@@ -78485,6 +78485,97 @@
    },
    "height_offset": 14,
    "frame": 3
+  },
+  {
+   "file": "portraits_a53/hero_steve.png",
+   "frame_size": {
+    "w": 24,
+    "h": 24
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "portraits_a53/hero_alex.png",
+   "frame_size": {
+    "w": 24,
+    "h": 24
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "portraits_a53/hero_alex_locked.png",
+   "frame_size": {
+    "w": 24,
+    "h": 24
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "portraits_a53/hero_villager.png",
+   "frame_size": {
+    "w": 24,
+    "h": 24
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "portraits_a53/hero_villager_locked.png",
+   "frame_size": {
+    "w": 24,
+    "h": 24
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "portraits_a53/hero_ironGolem.png",
+   "frame_size": {
+    "w": 24,
+    "h": 24
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
+  },
+  {
+   "file": "portraits_a53/hero_ironGolem_locked.png",
+   "frame_size": {
+    "w": 24,
+    "h": 24
+   },
+   "kind": "ui",
+   "facing": null,
+   "anchor": {
+    "x": 0,
+    "y": 0
+   }
   }
  ],
  "bolts": {
@@ -79542,7 +79633,7 @@
    "logo": {
     "file": "screens/logo.png",
     "frame_size": {
-     "w": 342,
+     "w": 330,
      "h": 63
     },
     "text": "MOBYARD",
@@ -79645,7 +79736,7 @@
      {
       "type": "image",
       "piece": "logo",
-      "x": 149,
+      "x": 155,
       "y": 41
      },
      {
@@ -189293,6 +189384,57 @@
   },
   "usage": "Draw the chosen layout's elements in order. Existing element types draw as in arena_select_a18. curse_toggle draws curses.states[state].piece, then curses.items[curse][state.icon] at icon.x,icon.y, then label with the curse name in state.color. Use the same layout for drawing and for clickable areas."
  },
+ "pct_a52": {
+  "skb8": {
+   "rows": [
+    "###....##.",
+    "#.#...##..",
+    "###..##...",
+    "....##....",
+    "...##..###",
+    "..##...#.#",
+    ".##....###"
+   ],
+   "advance": 12,
+   "left": 1,
+   "top": -1
+  },
+  "ps8": {
+   "rows": [
+    "###....##.",
+    "#.#...##..",
+    "###..##...",
+    "....##....",
+    "...##..###",
+    "..##...#.#",
+    ".##....###"
+   ],
+   "advance": 11,
+   "left": 0,
+   "top": 0
+  },
+  "ps16": {
+   "rows": [
+    "######........####..",
+    "######........####..",
+    "##..##......####....",
+    "##..##......####....",
+    "######....####......",
+    "######....####......",
+    "........####........",
+    "........####........",
+    "......####....######",
+    "......####....######",
+    "....####......##..##",
+    "....####......##..##",
+    "..####........######",
+    "..####........######"
+   ],
+   "advance": 22,
+   "left": 0,
+   "top": 0
+  }
+ },
  "home_a39": {
   "item": "MY-A39",
   "asset_count": 47,
@@ -190968,5 +191110,36 @@
    }
   ],
   "readme": "combo_a42/README-a42.md"
+ },
+ "portraits_a53": {
+  "cards": {
+   "steve": {
+    "icon": "portraits_a53/hero_steve.png"
+   },
+   "alex": {
+    "icon": "portraits_a53/hero_alex.png",
+    "locked_icon": "portraits_a53/hero_alex_locked.png"
+   },
+   "villager": {
+    "icon": "portraits_a53/hero_villager.png",
+    "locked_icon": "portraits_a53/hero_villager_locked.png"
+   },
+   "ironGolem": {
+    "icon": "portraits_a53/hero_ironGolem.png",
+    "locked_icon": "portraits_a53/hero_ironGolem_locked.png"
+   }
+  },
+  "layout": {
+   "hero_head_y": 115,
+   "y": 124,
+   "h": 70,
+   "icon": {
+    "dx": 28,
+    "dy": 4
+   },
+   "name": 32,
+   "lines": 41,
+   "pitch": 9
+  }
  }
 }

@@ -83,7 +83,10 @@
     const live = app && app.screen === 'playing' && g && g.state === 'playing';
     if (live || e.target === canvas) e.preventDefault();
     if (!live) { wheel.reset(); return; }
-    const step = wheel.add(e.deltaY, e.deltaMode, e.timeStamp || performance.now());
+    // MY-136: deltaMode first, or Firefox reports pixels.
+    const mode = e.deltaMode;
+    const step = wheel.event({ deltaMode: mode, deltaX: e.deltaX, deltaY: e.deltaY, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey,
+      wheelDeltaX: e.wheelDeltaX, wheelDeltaY: e.wheelDeltaY, devicePixelRatio: window.devicePixelRatio || 1 }, e.timeStamp || performance.now());
     if (step) g.cycleWeapon(step);
   }, { passive: false });
   const target = (e) => {
@@ -149,7 +152,7 @@
       onSound: sound.ui, onRun: sound.attach, onMute: sound.setMuted, onVolume: sound.setVolume,
     });
     sound.setMuted(app.save.muted);
-    sound.setVolume(app.save.volume);
+    sound.setVolume(app.heardVolume());
     // Audio loads after the first frame and never blocks start.
     // Browsers refuse fetch from file:// pages, so an opened index.html keeps the synthesized sounds.
     if (location.protocol !== 'file:') setTimeout(() => { sound.load().catch((e) => console.warn('Mobyard audio:', e && e.message)); }, 0);

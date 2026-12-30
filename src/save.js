@@ -39,6 +39,8 @@
     if (v.best && typeof v.best === 'object') for (const k of Object.keys(v.best)) if (num(v.best[k])) d.best[k] = v.best[k];
     d.muted = v.muted === true;
     if (obj(v.volume)) for (const k of ['music', 'sfx']) { const x = v.volume[k]; if (Number.isInteger(x) && x >= 0 && x <= 100 && x % 10 === 0) d.volume[k] = x; }
+    // MY-135: present only while a channel is muted.
+    if (obj(v.channelMute)) for (const k of ['music', 'sfx']) if (v.channelMute[k] === true && d.volume[k] > 0) (d.channelMute || (d.channelMute = {}))[k] = true;
     if (typeof v.lastArena === 'string') d.lastArena = v.lastArena;
     if (typeof v.lastDifficulty === 'string') d.lastDifficulty = v.lastDifficulty;
   }

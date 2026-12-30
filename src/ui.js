@@ -223,6 +223,7 @@
   // MobyardSilk 8 advances, so chip labels fit the same way everywhere.
   const ADV = {};
   for (const [w, cs] of Object.entries({ 7: 'ABCDGHJKOPQRSU023456789?&', 6: 'EFLTZ1/-=', 4: "I .:!'", 8: 'MNVWXY+%', 5: ',()' })) for (const c of cs) ADV[c] = +w;
+  if (M.ART && M.ART.pct_a52) ADV['%'] = M.ART.pct_a52.skb8.advance; // MY-138
   const silkWidth = (t) => [...String(t)].reduce((n, c) => n + (ADV[c] || 7), 0);
   // MY-77: shared chips and scrolling list layout.
   function chipGrid(groups, { x = 274, y = 110, w = 80, cols = 4, label = (g) => g.label, count = () => null, badge = () => false, chip } = {}) {
@@ -370,7 +371,10 @@
     return out;
   }
   const CARD_STATES = { normal: { fill: ROWFILL, border: LINE, line: BODY }, equipped: { fill: '#182c1c', border: GREEN, line: GREEN }, locked: { fill: '#121016', border: '#3a3444', line: SALMON } };
-  const HERO = { x: 274, step: 84, y: 130, w: 80, h: 62, icon: { dx: 32, dy: 5 }, name: 25, lines: 36, pitch: 9, max: 74 };
+  const HERO = { x: 274, step: 84, y: 130, w: 80, h: 62, icon: { dx: 32, dy: 5 }, name: 25, lines: 36, pitch: 9, max: 74, head: 118 };
+  // MY-139: larger portraits and the card layout that holds them.
+  const A53 = M.ART && M.ART.portraits_a53;
+  if (A53) { const { hero_head_y, ...lay } = A53.layout; Object.assign(HERO, lay, { head: hero_head_y }); }
   const PAIR = { x: [274, 452], y: 214, step: 40, w: 154, h: 36, or: 440, icon: { dx: 6, w: 20 }, text: 30, name: 9, line: 21, max: 119 };
   const NEED = { alex: (n) => ['REACH x' + n, 'COMBO'], villager: (n) => ['COLLECT ' + n, 'CHESTS'], ironGolem: (n) => ['DEFEAT ' + n, 'BOSSES'],
     mace: (n) => [n + ' SWORD KILLS'], windCharge: (n) => [n + ' POTION KILLS'], trident: (n) => [n + ' SKELETON-TYPES'] };
@@ -405,7 +409,9 @@
       if (h.hp) lines.push((h.hp > 0 ? '+' : '') + h.hp + ' MAX HP');
       if (h.chestHeal) lines.push('CHESTS', 'HEAL ' + h.chestHeal + ' HP');
     }
-    const state = locked ? 'locked' : equipped ? 'equipped' : 'normal', st = CARD_STATES[state], ic = L.pieces[locked ? D.locked_icon : D.icon];
+    const state = locked ? 'locked' : equipped ? 'equipped' : 'normal', st = CARD_STATES[state];
+    const C53 = !e.slot && A53 && A53.cards[id];
+    const ic = C53 ? { file: locked ? C53.locked_icon : C53.icon, frame_size: { w: 24, h: 24 } } : L.pieces[locked ? D.locked_icon : D.icon];
     return { id, state, locked, equipped, name: D.name, lines, icon: ic.file, iw: ic.frame_size.w, ih: ic.frame_size.h,
       mark: locked ? L.pieces.lock.file : equipped ? L.pieces.check.file : null,
       fill: focus ? ROW_FOCUS.fill : st.fill, border: focus ? GOLD : st.border, thick: focus ? 2 : 1, nameColor: focus ? GOLD : CREAM, lineColor: st.line };
@@ -472,7 +478,7 @@
         { type: 'menu_item', id: 'goto_trades', label: 'GO TO TRADES', x: 470, y: 308, w: 136, h: 18, live: true, small: true });
       return out;
     }
-    out.push(say('hero_head', 274, 118, 'HERO', GOLD), say('hero_sub', 306, 118, '- WHO YOU PLAY AS', BODY));
+    out.push(say('hero_head', 274, HERO.head, 'HERO', GOLD), say('hero_sub', 306, HERO.head, '- WHO YOU PLAY AS', BODY));
     PR.HERO_IDS.forEach((h, i) => out.push({ type: 'hero_card', id: 'hero_' + h, item: h, slot: 0, x: HERO.x + i * HERO.step, y: HERO.y, w: HERO.w, h: HERO.h }));
     out.push(say('weapon_head', 274, 202, 'WEAPONS', GOLD), say('weapon_sub', 330, 202, '- PICK ONE FROM EACH PAIR', BODY));
     const base = (v) => M.Weapons.ORDER[P.variants[v].slot - 1];
@@ -691,6 +697,8 @@
   function volumeButtons(r, V = PAUSE) {
     return [['vol_down', V.down], ['vol_up', V.up]].map(([kind, dx]) => ({ kind, x: r.x + dx, y: r.y + (V.mid ? V.top : 4), w: V.btn, h: V.btn }));
   }
+  // MY-135: the label mutes its channel.
+  const muteArea = (r, V = PAUSE) => ({ kind: 'vol_mute', x: r.x, y: r.y, w: V.down - 1, h: r.h });
   // MY-87: where this run's emeralds came from.
   function emeraldLine(game, end) {
     if (!end.emeralds) return 'EARN EMERALDS: CLEAR WAVES, BEAT BOSSES';
@@ -778,7 +786,7 @@
     } else if (top !== null) {
       items.forEach((it, i) => {
         const r = menuRect(L, i, top, app.screen);
-        if (app.screen === 'pause' && VOLUME[it.id]) for (const b of volumeButtons(r)) out.push(Object.assign({ index: i, id: it.id }, b));
+        if (app.screen === 'pause' && VOLUME[it.id]) for (const b of volumeButtons(r).concat(muteArea(r))) out.push(Object.assign({ index: i, id: it.id }, b));
         out.push(Object.assign({ kind: 'item', index: i, id: it.id }, r));
       });
     } else if (app.screen === 'enchant') {
@@ -792,7 +800,7 @@
         if (e.type === 'later_tab') { out.push({ kind: 'later', part: 'tab', index: Math.max(0, app.sel || 0), id: e.id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h }); continue; }
         if (!HOME_TYPES.includes(e.type)) continue;
         if (e.pick) for (const dir of [-1, 1]) out.push({ kind: 'arrow', dir, index: items.findIndex((it) => it.id === e.id), id: e.id, x: L.arenaX + (dir < 0 ? e.x : e.x + e.w - LOOK.arrow), y: L.arenaY + e.y, w: LOOK.arrow, h: e.h });
-        if (VOLUME[e.id]) for (const b of volumeButtons({ x: L.arenaX + e.x, y: L.arenaY + e.y }, GEAR_VOL)) out.push(Object.assign({ index: items.findIndex((it) => it.id === e.id), id: e.id }, b));
+        if (VOLUME[e.id]) for (const b of volumeButtons({ x: L.arenaX + e.x, y: L.arenaY + e.y }, GEAR_VOL).concat(muteArea({ x: L.arenaX + e.x, y: L.arenaY + e.y, h: e.h }, GEAR_VOL))) out.push(Object.assign({ index: items.findIndex((it) => it.id === e.id), id: e.id }, b));
         out.push({ kind: 'item', index: items.findIndex((it) => it.id === e.id), id: e.id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h });
       }
       if (app.screen === 'home_base' && !settingsOpen(app)) {
