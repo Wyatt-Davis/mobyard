@@ -43,10 +43,10 @@
     return best || { x, y };
   }
   const bossName = (b) => (b.name ? b.name.toUpperCase() : 'RAVAGER');
-  function drainAlpha(sc) {
-    if (sc.multiplier <= M.TUNING.score.startMultiplier) return 1;
-    const k = Math.min(1, sc.drain / (M.Score.drainInterval(sc.multiplier) * (sc.drainScale || 1)));
-    return 1 - 0.5 * k;
+  // MY-85: share of the time left before the multiplier drops.
+  function drainLeft(sc) {
+    if (sc.multiplier <= M.TUNING.score.startMultiplier) return 0;
+    return Math.max(0, Math.min(1, 1 - sc.drain / (M.Score.drainInterval(sc.multiplier) * (sc.drainScale || 1))));
   }
   function boss(game) { return game.mobs.find((m) => m.type === 'ravager' && !m.dead) || null; }
   function nextText(game) {
@@ -55,7 +55,8 @@
   }
   // MY-81, MY-83, MY-84: combo tag, first-run prompt and banner lane.
   const LOOK = Object.freeze({ fill: '#16121c', edge: '#bfb4a0', shadow: '#0a080c', cream: '#fff4dc', body: '#ece2cc', gold: '#ffd246', salmon: '#ffc4b0',
-    inner: '#5a3c10', track: '#2a2434', bar: '#aaf0a0', cap: '#2a2434', bevel: '#4a4258' });
+    inner: '#5a3c10', track: '#2a2434', bar: '#aaf0a0', cap: '#2a2434', bevel: '#4a4258',
+    mult: '#781820', multEdge: '#c0504a', multTrack: '#3a1418', low: '#ff5a4a', ink: '#100c12' });
   const pressW = (t) => String(t).length * 8, silkW = (t) => M.UI.silkWidth(t);
   function comboTag(game) {
     const W = M.Weapons, ms = game.features.hudFeedback ? W.nextMilestone(game) : null;
@@ -64,6 +65,21 @@
     const combo = 'x' + ms.at + ' COMBO', name = W.milestoneName(ms, game);
     const fill = Math.max(0, Math.min(1, (game.score.multiplier - prev) / (ms.at - prev)));
     return { x: 6, y: BAND + 2, w: Math.max(140, Math.max(silkW('REACH ' + combo + ' FOR'), pressW(name)) + 12), h: 31, at: ms.at, prev, combo, name, fill };
+  }
+  const scoreText = (n) => String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  // MY-85: the four panels in the top band.
+  function topPanels(game, VW) {
+    const cx = Math.floor(VW / 2), n = game.wave.number || game.wave.start, last = M.TUNING.progression.victory.wave;
+    const value = String(n), total = game.features.progression1 && !(game.run && game.run.won) && n <= last ? '/' + last : '';
+    const vx = 6 + silkW('WAVE') + 6, tx = vx + pressW(value) + 2;
+    const wave = { x: 6, y: 4, w: Math.max(96, (total ? tx + silkW(total) : vx + pressW(value)) + 6), h: 21, value, total, vx, tx, text: 'WAVE ' + value + total };
+    const s = scoreText(game.score.points), size = s.length * 16 > 160 ? 8 : 16, sw = s.length * size;
+    const score = { x: cx - Math.floor(sw / 2), y: 6 + (16 - size) / 2, w: sw, h: size, text: s, size };
+    const h = game.hero, low = h.hp <= 6;
+    const hp = { x: VW - 6 - 165, y: 4, w: 165, h: 21, low, edge: low ? LOOK.low : LOOK.edge, color: low ? LOOK.salmon : LOOK.cream };
+    const m = 'x' + game.score.multiplier, mw = Math.max(57, pressW(m) + 12);
+    const mult = { x: Math.min(cx + 86, hp.x - 4 - mw), y: 4, w: mw, h: 21, text: m, left: drainLeft(game.score) };
+    return { wave, score, mult, hp };
   }
   const BOSSES = ['RAVAGER', ...Object.values(M.TUNING.biomes.roster).map((r) => bossName(r.ravager))];
   function bannerLines(msg, game) {
@@ -142,6 +158,6 @@
       return Object.assign({}, art, { slot: i + 1, x: f.x, y: f.y, icon: Object.assign({}, art.icon, { x: art.icon.x + dx, y: art.icon.y + dy }), key: Object.assign({}, f.key) });
     });
   }
-  M.Hud = { LOOK, BOSSES, comboTag, bannerLines, banner, prompt, bottomPanels, hotbarSlots, hearts, items, FEET, BAND, overlaps, tagPosition, tagSize, TAG, INFINITY, bossName, drainAlpha, boss, nextText, slotState, panelAlpha };
+  M.Hud = { LOOK, scoreText, topPanels, BOSSES, comboTag, bannerLines, banner, prompt, bottomPanels, hotbarSlots, hearts, items, FEET, BAND, overlaps, tagPosition, tagSize, TAG, INFINITY, bossName, drainLeft, boss, nextText, slotState, panelAlpha };
   if (isNode) module.exports = M;
 })();

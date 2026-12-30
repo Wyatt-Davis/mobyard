@@ -10,13 +10,13 @@
   function gameOverLayout(app, L) {
     const end = app && app.runEnd;
     const n = end ? Math.min(end.unlocks.length, M.TUNING.progression.shared.unlocksShown) : 0;
-    const stats = 44, emeralds = stats + 5 * 14 + 4, unlocks = emeralds + 32;
-    const buttons = end ? (n ? unlocks + 16 + n * 30 + 4 : emeralds + 36) : 146;
+    const stats = 44, emeralds = stats + 5 * 14 + 4, source = emeralds + 31, unlocks = emeralds + 44;
+    const buttons = end ? (n ? unlocks + 16 + n * 30 + 4 : emeralds + 48) : 146;
     const h = end ? buttons + MENU_STEP + MENU_H + 12 : 260, w = end ? 300 : 260;
     const x = Math.floor(L.viewW / 2) - w / 2, y = Math.floor(L.viewH / 2) - Math.floor(h / 2);
     // Four buttons sit in a 2 × 2 grid.
     const rects = end ? [0, 1, 2, 3].map((i) => ({ x: x + 18 + (i % 2) * 136, y: y + buttons + Math.floor(i / 2) * MENU_STEP, w: 128, h: MENU_H })) : null;
-    return { x, y, w, h, stats, emeralds, unlocks, buttons, n, rects, inset: end ? 40 : 20 };
+    return { x, y, w, h, stats, emeralds, source, unlocks, buttons, n, rects, inset: end ? 40 : 20 };
   }
   function victoryLayout(app) {
     const V = M.ART.progression_a15.victory;
@@ -482,8 +482,27 @@
       default: return null;
     }
   }
-  function menuRect(L, i, top) {
-    return { x: Math.floor(L.viewW / 2) - MENU_W / 2, y: top + i * MENU_STEP, w: MENU_W, h: MENU_H };
+  // MY-86: wider Pause rows hold the volume controls.
+  const PAUSE = { w: 280, row: 248, label: 22, down: 72, bar: 95, step: 8, pct: 208, up: 214, btn: 16 };
+  const VOLUME = { music_vol: ['music', 'MUSIC'], sfx_vol: ['sfx', 'EFFECTS'] };
+  function menuRect(L, i, top, screen) {
+    const w = screen === 'pause' ? PAUSE.row : MENU_W;
+    return { x: Math.floor(L.viewW / 2) - w / 2, y: top + i * MENU_STEP, w, h: MENU_H };
+  }
+  function volumeButtons(r) {
+    return [['vol_down', PAUSE.down], ['vol_up', PAUSE.up]].map(([kind, dx]) => ({ kind, x: r.x + dx, y: r.y + 4, w: PAUSE.btn, h: PAUSE.btn }));
+  }
+  // MY-87: where this run's emeralds came from.
+  function emeraldLine(game, end) {
+    if (!end.emeralds) return 'EARN EMERALDS: CLEAR WAVES, BEAT BOSSES';
+    const r = game.run, E = M.TUNING.progression.emeralds;
+    if (!r.wavesCleared) return 'CLEAR A WAVE TO EARN MORE';
+    const from = [['WAVES', E.perWave * r.wavesCleared], ['KILLS', E.perKills * Math.floor(game.kills / E.killsPer)], ['ELITES', E.perElite * r.elites],
+      ['BOSSES', E.perBoss * r.bosses], ['VICTORY', r.won ? E.victory : 0]].filter((s) => s[1] > 0).map((s) => s[0]);
+    const full = from.length ? 'FROM ' + from.join(', ') + (end.rewards > 0 ? ' + BONUS' : '') : 'FROM BONUS';
+    if (silkWidth(full) <= 260) return full;
+    for (let n = from.length - 1; n > 1; n--) { const t = 'FROM ' + from.slice(0, n).join(', ') + ' + MORE'; if (silkWidth(t) <= 260) return t; }
+    return 'FROM ' + from[0] + ' + MORE';
   }
 
   // Clickable areas for the current screen, matching what render.js draws.
@@ -518,7 +537,11 @@
       const o = gameOverLayout(app, L);
       items.forEach((it, i) => out.push(Object.assign({ kind: 'item', index: i, id: it.id }, o.rects[i])));
     } else if (top !== null) {
-      items.forEach((it, i) => out.push(Object.assign({ kind: 'item', index: i, id: it.id }, menuRect(L, i, top))));
+      items.forEach((it, i) => {
+        const r = menuRect(L, i, top, app.screen);
+        if (app.screen === 'pause' && VOLUME[it.id]) for (const b of volumeButtons(r)) out.push(Object.assign({ index: i, id: it.id }, b));
+        out.push(Object.assign({ kind: 'item', index: i, id: it.id }, r));
+      });
     } else if (app.screen === 'enchant') {
       for (const e of art.enchants_a19.pick.layout.elements) {
         if (e.type !== 'enchant_card' || !items[e.index]) continue;
@@ -572,7 +595,7 @@
 
   const CONTROLS = [
     ['MOVE', 'ARROWS / WASD'], ['ATTACK', 'SPACE / J'], ['STRAFE', 'SHIFT'], ['SELECT WEAPON', '1-6'],
-    ['CYCLE WEAPON', 'Q / E'], ['PAUSE', 'ESC / P'], ['MUTE', 'M'], ['FULLSCREEN', 'F'],
+    ['CYCLE WEAPON', 'Q / E / WHEEL'], ['PAUSE', 'ESC / P'], ['MUTE', 'M'], ['FULLSCREEN', 'F'],
     ['MENUS', 'ARROWS / WASD, ENTER / SPACE, ESC'], ['MOUSE', 'HOVER / LEFT CLICK'],
   ];
 
@@ -607,6 +630,6 @@
   const PEARL_REVEAL = { iconX: 32, iconY: 24, x: 46, y: 26 };
   // MY-81: the in-run upgrades screen.
   const COMBO = { title: 'COMBO UNLOCKS', titleY: 60, subY: 82, gap: 16, subs: ['REACH THE xN COMBO IN A RUN TO UNLOCK EACH ONE', 'CHAIN KILLS TO RAISE YOUR COMBO'] };
-  M.UI = { COMBO, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
+  M.UI = { COMBO, PAUSE, VOLUME, volumeButtons, emeraldLine, HOME, resetDialog, ROW, ROW_STATES, ROW_FOCUS, SMALL_BUTTON, buyButton, beaconEffect, enchantEffect, upgradeRow, activeTab, allStations, stations, yardStations, welcomeCard, silkWidth, chipGrid, chipLook, listRows, listBar, TRADE, tradeView, GOAL, goalView, journalStates, HERO, PAIR, CARD_STATES, cardView, LOOK, lookView, hoverTab, stationFrame, balanceFloat, flashAlpha, curseRow, dressed, inWear, cosmeticItem, inTrades, sectioned, masteryRow, mobRow, biomeHeader, tradeRow, homeCounts, inLoadout, loadoutItem, masteryPages, PEARL_REVEAL, homeFrame, journalRow, inJournal, homePanel, controls, stripLayout, arenaSelect, gameOverLayout, victoryLayout, homeLayout, titleTop, CONTROLS, menuTop, menuRect, areas, hit, toView, MENU_W, MENU_H, MENU_STEP };
   if (isNode) module.exports = M;
 })();

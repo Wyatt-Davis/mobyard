@@ -778,19 +778,34 @@
       text(b.title, cx, b.y + 6, 'ps', 8, LK.gold, 'center');
       if (b.sub) text(b.sub, cx, b.y + 19, 'skb', 8, LK.salmon, 'center');
     }
+    const slab = (r, edge, fill) => { box(r.x, r.y + r.h, r.w, 1, LK.shadow); framed(r.x, r.y, r.w, r.h, edge, fill); };
+    function drawTop(game, VW) {
+      const { wave, score, mult, hp } = M.Hud.topPanels(game, VW), h = game.hero;
+      slab(wave, LK.edge);
+      text('WAVE', wave.x + 6, wave.y + 8, 'skb', 8, LK.cream);
+      text(wave.value, wave.x + wave.vx, wave.y + 7, 'ps', 8, LK.gold);
+      if (wave.total) text(wave.total, wave.x + wave.tx, wave.y + 8, 'skb', 8, LK.body);
+      glyph(score.text, Math.floor(VW / 2), score.y - 1, { font: 'MobyardPress', size: score.size, color: LK.cream, align: 'center', outline: LK.ink });
+      slab(mult, LK.multEdge, LK.mult);
+      text(mult.text, mult.x + Math.ceil(mult.w / 2), mult.y + 4, 'ps', 8, LK.cream, 'center');
+      box(mult.x + 6, mult.y + 15, mult.w - 12, 3, LK.multTrack);
+      const left = Math.round((mult.w - 12) * mult.left);
+      if (left > 0) box(mult.x + 6, mult.y + 15, left, 3, LK.gold);
+      slab(hp, hp.edge);
+      text('HP', hp.x + 6, hp.y + 8, 'skb', 8, hp.color);
+      const row = M.Hud.hearts(h.maxHp, HE.pieces.hearts);
+      for (let k = 0; k < row.count; k++) {
+        const v = h.hp - k * 2;
+        g2.drawImage(v >= 2 ? hFull : v === 1 ? hHalf : hEmpty, hp.x + 24 + k * row.spacing, hp.y + 7);
+      }
+    }
     function drawHud(game, extras = true, prompt = false) {
       const VW = layout.viewW, VH = layout.viewH;
       const h = game.hero;
       const hp = M.project(h.x, h.y, 0);
       const hero = { x: Math.round(layout.arenaX + hp.x), y: Math.round(layout.arenaY + hp.y) };
-      const label = String(game.wave.number || game.wave.start).padStart(2, '0');
-      const mult = 'x' + game.score.multiplier;
       const w = h.weapon;
       const values = {
-        wave: { label: 'WAVE', value: label },
-        score: { value: String(game.score.points).padStart(10, '0') },
-        multiplier: { value: mult },
-        hearts: { label: 'HP' },
         weapon: { name: M.Weapons.of(game, w).name.toUpperCase(), ammo: 'AMMO ' + ammoText(game) },
         hero_tag: { ammo: ammoText(game) },
       };
@@ -820,14 +835,9 @@
       for (const name of hudOrder) {
         const p = HE.pieces[name];
         if (name === 'hero_tag' && game.state !== 'playing') continue;
+        if (name === 'wave') { drawTop(game, VW); continue; }
+        if (name === 'score' || name === 'multiplier' || name === 'hearts') continue;
         let { x, y } = M.Surround.place(p, VW, VH, hero);
-        let grow = 0;
-        if (name === 'wave') grow = Math.max(0, label.length - 2) * 8;
-        if (name === 'multiplier') {
-          grow = Math.max(0, mult.length - 5) * 8;
-          const hx = M.Surround.place(HE.pieces.hearts, VW, VH).x;
-          x = Math.min(x, hx - 4 - p.frame_size.w - grow);
-        }
         if (name === 'hero_tag') {
           const fill = Math.round(M.Hud.TAG.bar * Math.max(0, h.hp) / h.maxHp);
           const tag = tagBitmap(values.hero_tag.ammo, fill);
@@ -840,9 +850,7 @@
           faded(r, heroBox, (px, py) => drawPiece(name, p, px, py, 0));
           continue;
         }
-        if (name === 'multiplier' && fb) g2.globalAlpha = M.Hud.drainAlpha(game.score);
-        drawPiece(name, p, x, y, grow);
-        g2.globalAlpha = 1;
+        drawPiece(name, p, x, y, 0);
       }
       if (pearlRect) {
         const H = A23.hud, ic = H.icon, full = M.ticks(M.TUNING.progression.pearl.cooldown);
@@ -923,15 +931,33 @@
       const grid = app.screen === 'gameover' && app.runEnd ? M.UI.gameOverLayout(app, layout).rects : null;
       app.items().forEach((it, i) => {
         const st = art.screens.menu_states[i === app.sel ? 'selected' : 'normal'];
-        const { x, y: yy, w } = grid ? grid[i] : M.UI.menuRect(layout, i, top);
+        const { x, y: yy, w } = grid ? grid[i] : M.UI.menuRect(layout, i, top, app.screen);
         if (grid) {
           const A = art.progression_a15, ns = A.victory.menu_states_narrow[i === app.sel ? 'selected' : 'normal'];
           g2.drawImage(images[A.pieces[ns.piece].file], x, yy);
         } else nine(piece(st.piece), x, yy, w, 24, 3);
+        if (it.volume) { drawVolume(it, app.save.volume[it.volume], { x, y: yy }, st.color); return; }
         const font = it.label.length > 16 ? 'skb' : 'ps';
         const b = textBitmap(it.label, font, 8, st.color);
         text(it.label, grid ? x + w / 2 : cx, yy + Math.floor((24 - b.h) / 2), font, 8, st.color, 'center');
       });
+    }
+    // MY-86: label, minus, ten steps, percent, plus.
+    function drawVolume(it, v, r, color) {
+      const V = M.UI.PAUSE;
+      text(M.UI.VOLUME[it.id][1], r.x + V.label, r.y + 9, 'skb', 8, color);
+      for (const b of M.UI.volumeButtons(r)) {
+        const up = b.kind === 'vol_up', c = (up ? v >= 100 : v <= 0) ? LK.bevel : color;
+        framed(b.x, b.y, b.w, b.h, c, LK.fill);
+        box(b.x + 4, b.y + 7, 8, 2, c);
+        if (up) box(b.x + 7, b.y + 4, 2, 8, c);
+      }
+      for (let k = 0; k < 10; k++) {
+        const sx = r.x + V.bar + k * V.step;
+        box(sx, r.y + 7, 6, 10, LK.shadow);
+        box(sx + 1, r.y + 8, 4, 8, k < v / 10 ? LK.bar : LK.cap);
+      }
+      text(v + '%', r.x + V.pct, r.y + 9, 'skb', 8, color, 'right');
     }
     const CONTROLS = M.UI.CONTROLS;
 
@@ -1096,7 +1122,8 @@
         else if (e.type === 'menu_item') {
           const st = (e.states ? V[e.states] : V.menu_states)[items[app.sel].id === e.id ? 'selected' : 'normal'];
           g2.drawImage(p15(st.piece), ox + e.x, oy + e.y);
-          glyph(e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
+          const it = items.find((q) => q.id === e.id);
+          glyph(e.id === 'home_base' && it ? it.label : e.label, ox + e.text_x, oy + e.text_y, Object.assign({}, e, { color: st.color }));
         }
       }
     }
@@ -1502,7 +1529,7 @@
       } else if (app.screen === 'upgrades') {
         drawUpgrades(app);
       } else if (app.screen === 'pause') {
-        const b = box(220, 260);
+        const b = box(M.UI.PAUSE.w, 260);
         text('PAUSED', cx, b.y + 18, 'ps', 16, GOLD, 'center');
         menu(app, cx);
       } else if (app.screen === 'home_base' || app.screen === 'reset_confirm') {
@@ -1529,6 +1556,7 @@
         });
         if (end) {
           drawEmeralds(A15.run_end_rows.emeralds_earned, b.x + o.inset, b.y + o.emeralds, end.emeralds);
+          text(M.UI.emeraldLine(g, end), cx, b.y + o.source, 'skb', 8, LK.body, 'center');
           drawUnlocks(A15.run_end_rows.new_unlocks, b.x + o.inset, b.y + o.unlocks, end.unlocks);
         }
         menu(app, cx);
