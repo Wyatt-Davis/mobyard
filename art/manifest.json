@@ -9305,12 +9305,12 @@
     "file": "hud/sword_icon.png",
     "slot": 2,
     "frame_size": {
-     "w": 12,
-     "h": 22
+     "w": 16,
+     "h": 16
     },
     "position": {
-     "x": 16,
-     "y": 370
+     "x": 14,
+     "y": 373
     }
    },
    "crossbow": {
@@ -10888,14 +10888,14 @@
   {
    "file": "pickups/sword.png",
    "frame_size": {
-    "w": 14,
-    "h": 32
+    "w": 22,
+    "h": 29
    },
    "kind": "pickup",
    "facing": "S",
    "anchor": {
-    "x": 7,
-    "y": 30
+    "x": 11,
+    "y": 27
    },
    "height_offset": 0
   },
@@ -13553,8 +13553,8 @@
   {
    "file": "hud/sword_icon.png",
    "frame_size": {
-    "w": 12,
-    "h": 22
+    "w": 16,
+    "h": 16
    },
    "kind": "hud",
    "facing": "S",
@@ -15596,14 +15596,14 @@
   {
    "file": "pickups/potion.png",
    "frame_size": {
-    "w": 14,
-    "h": 27
+    "w": 18,
+    "h": 29
    },
    "kind": "pickup",
    "facing": "S",
    "anchor": {
-    "x": 7,
-    "y": 25
+    "x": 9,
+    "y": 27
    },
    "height_offset": 0
   },
@@ -15625,7 +15625,7 @@
    "file": "hud/potion_icon.png",
    "frame_size": {
     "w": 16,
-    "h": 22
+    "h": 16
    },
    "kind": "hud",
    "facing": "S",
@@ -16959,8 +16959,8 @@
   {
    "file": "hud_a9/sword_locked.png",
    "frame_size": {
-    "w": 12,
-    "h": 22
+    "w": 16,
+    "h": 16
    },
    "kind": "hud",
    "facing": null,
@@ -16999,7 +16999,7 @@
    "file": "hud_a9/potion_locked.png",
    "frame_size": {
     "w": 16,
-    "h": 22
+    "h": 16
    },
    "kind": "hud",
    "facing": null,
@@ -78784,12 +78784,12 @@
   "sword": {
    "file": "pickups/sword.png",
    "frame_size": {
-    "w": 14,
-    "h": 32
+    "w": 22,
+    "h": 29
    },
    "anchor": {
-    "x": 7,
-    "y": 30
+    "x": 11,
+    "y": 27
    },
    "source": "weapons.weapon_model('sword'), facing S"
   },
@@ -80513,8 +80513,8 @@
      },
      "sword": {
       "file": "hud/sword_icon.png",
-      "x": 10,
-      "y": 4
+      "x": 8,
+      "y": 7
      },
      "crossbow": {
       "file": "hud/crossbow_icon.png",
@@ -111155,12 +111155,12 @@
   "potion": {
    "file": "pickups/potion.png",
    "frame_size": {
-    "w": 14,
-    "h": 27
+    "w": 18,
+    "h": 29
    },
    "anchor": {
-    "x": 7,
-    "y": 25
+    "x": 9,
+    "y": 27
    },
    "source": "common_a7.BOTTLE, hand-drawn magenta splash potion on a camera-facing card"
   },
@@ -111183,17 +111183,17 @@
    "slot": 5,
    "frame_size": {
     "w": 16,
-    "h": 22
+    "h": 16
    },
    "anchor": {
     "x": 0,
     "y": 0
    },
    "x": 8,
-   "y": 4,
+   "y": 7,
    "position": {
     "x": 14,
-    "y": 370
+    "y": 373
    },
    "name": "SPLASH POTION"
   },
@@ -111616,8 +111616,8 @@
       "icon": {
        "file": "hud/sword_icon.png",
        "locked_file": "hud_a9/sword_locked.png",
-       "x": 33,
-       "y": 6
+       "x": 31,
+       "y": 8
       },
       "key": {
        "text": "2",
@@ -111677,7 +111677,7 @@
        "file": "hud/potion_icon.png",
        "locked_file": "hud_a9/potion_locked.png",
        "x": 103,
-       "y": 6
+       "y": 8
       },
       "key": {
        "text": "5",
@@ -158262,8 +158262,8 @@
    "weapon_sword": {
     "file": "hud/sword_icon.png",
     "frame_size": {
-     "w": 12,
-     "h": 22
+     "w": 16,
+     "h": 16
     }
    },
    "weapon_mace": {
@@ -158291,7 +158291,7 @@
     "file": "hud/potion_icon.png",
     "frame_size": {
      "w": 16,
-     "h": 22
+     "h": 16
     }
    },
    "weapon_windCharge": {
@@ -159233,8 +159233,8 @@
     "w": 132,
     "h": 35,
     "icon": {
-     "x": 285,
-     "y": 228
+     "x": 283,
+     "y": 231
     },
     "name": {
      "type": "text",
@@ -159612,7 +159612,7 @@
     "h": 35,
     "icon": {
      "x": 283,
-     "y": 302
+     "y": 305
     },
     "name": {
      "type": "text",
@@ -162434,8 +162434,8 @@
    "weapon_sword": {
     "file": "hud/sword_icon.png",
     "frame_size": {
-     "w": 12,
-     "h": 22
+     "w": 16,
+     "h": 16
     }
    },
    "weapon_mace": {
@@ -162470,7 +162470,7 @@
     "file": "hud/potion_icon.png",
     "frame_size": {
      "w": 16,
-     "h": 22
+     "h": 16
     }
    },
    "weapon_windCharge": {
