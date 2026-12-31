@@ -89,7 +89,16 @@
       walk[k] = M.DIRS.map((d) => ws.facings[d.name].map((f) => sprite(f, ws)));
       atk[k] = facings(A8.animations.attack[k]);
     }
+    // MY-150: the spider's S and N walk.
+    const A57 = art.spider_a57;
+    for (const [f, frames] of Object.entries(A57.walk.facings)) walk.spider[M.dirIndex(f)] = frames.map((file) => sprite(file, A57));
     const pose = { ravager: { windup: facings(A8.animations.windup.ravager), charge: facings(A8.animations.charge.ravager) } };
+    // MY-146: the Ravager's 4-frame walk and charge.
+    const R56 = art.ravager_a56, loop56 = (s) => M.DIRS.map((d) => s.facings[d.name].map((f) => sprite(f, R56)));
+    walk.ravager = loop56(R56.walk);
+    const charge56 = loop56(R56.charge);
+    // MY-155: the Hoglin's 4-frame charge.
+    const R59 = art.hoglin_a59, charge59 = M.DIRS.map((d) => R59.charge.facings[d.name].map((f) => sprite(f, R59)));
     const A13 = art.characters_a13;
     const biomeMobs = Object.values(A13.roster).flatMap((r) => Object.values(r));
     for (const k of biomeMobs) {
@@ -100,11 +109,14 @@
       if (A13.animations.windup[k]) pose[k] = { windup: facings(A13.animations.windup[k]), charge: facings(A13.animations.charge[k]) };
     }
     const animSprite = (an, dir) => {
+      if (an.set === 'ravager' && an.kind === 'charge') return charge56[dir][an.frame];
+      if (an.set === 'hoglin' && an.kind === 'charge') return charge59[dir][an.frame];
       if (pose[an.set] && pose[an.set][an.kind]) return pose[an.set][an.kind][dir];
       if (an.kind === 'attack' && atk[an.set]) return atk[an.set][dir];
       if (an.kind === 'walk' && walk[an.set]) return walk[an.set][dir][an.frame];
       return chars[an.set][dir];
     };
+    const steadySprite = (game, m) => { const d = M.Anim.drawn(game, m); return animSprite(d.pose, d.dir); };
     const PR = A13.projectiles;
     const shots = {};
     for (const [look, key] of [['fireball', 'blaze_fireball'], ['bullet', 'shulker_bullet'], ['beam', 'guardian_beam']]) {
@@ -115,6 +127,7 @@
     const bolts = facings(art.bolts);
     const poof = art.poof.frames.map((f) => sprite(f, art.poof));
     const explosion = art.explosion.frames.map((f) => sprite(f, art.explosion));
+    const explosionBig = art.blast_a58.frames.map((f) => sprite(f, art.blast_a58));
     const spark = art.hit_spark ? sprite(art.hit_spark.file, art.hit_spark) : null;
     const tntS = sprite(art.tnt.tnt.file, art.tnt.tnt), tntLit = sprite(art.tnt.tnt_lit.file, art.tnt.tnt_lit);
     const pickupS = {};
@@ -248,6 +261,16 @@
       g.putImageData(d, 0, 0);
       tinted.set(k, c);
       return c;
+    }
+    // MY-153: the existing check, recolored once for the chosen card's badge.
+    let darkCheck = null;
+    function checkMark(file, color) {
+      if (darkCheck) return darkCheck;
+      const im = images[file], c = makeCanvas(im.width, im.height), g = c.getContext('2d');
+      g.drawImage(im, 0, 0);
+      g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+      c.file = file;
+      return (darkCheck = c);
     }
     const swaps = {};
     function swapped(file, tag, keys, pal) {
@@ -687,7 +710,7 @@
       const tf = M.ticks(M.TUNING.tnt.flash);
       for (const m of game.mobs) {
         const pose = M.Anim.mob(m);
-        const a = withFx({ s: animSprite(pose, m.facing), x: m.x, y: m.y, shadow: mobShadow[m.kind] || shadow, order: 0 }, m);
+        const a = withFx({ s: m.type === 'skeleton' ? steadySprite(game, m) : animSprite(pose, m.facing), x: m.x, y: m.y, shadow: mobShadow[m.kind] || shadow, order: 0 }, m);
         if (feel && pose.set !== 'creeper_flash' && feel.flashing(m)) a.flash = true;
         if (m.elite) {
           const info = A22.mobs[m.kind];
@@ -710,7 +733,7 @@
         }, x: b.x1, y: Math.max(b.y0, b.y1) + 0.5, order: 2 });
         for (const o of game.hazards.motes) actors.push({ s: moteF[Math.min(moteF.length - 1, Math.floor(o.age / o.life * moteF.length))], x: o.x, y: o.y, order: 3 });
       }
-      if (fx) for (const [m, l] of fx) actors.push({ draw: () => {}, fx: { s: animSprite(M.Anim.mob(m), m.facing), list: l }, x: m.x, y: m.y, order: 0 });
+      if (fx) for (const [m, l] of fx) actors.push({ draw: () => {}, fx: { s: m.type === 'skeleton' ? steadySprite(game, m) : animSprite(M.Anim.mob(m), m.facing), list: l }, x: m.x, y: m.y, order: 0 });
       for (const t of game.tnt) {
         const on = t.lit && Math.floor(t.litAge / tf) % 2 === 0;
         const ts = on ? tntLit : tntS;
@@ -756,7 +779,7 @@
           actors.push({ s: skinS(look, 'mace', F[Math.min(F.length - 1, Math.floor(e.age / e.life * F.length))]), x: h.x, y: h.y, order: 3 });
           continue;
         }
-        const frames = e.wind ? (e.radius > WC.splash.radius_u ? gustL : gustF) : e.kind === 'explosion' ? explosion : e.kind === 'splash' ? (e.radius > art.potion.splash.radius_u ? lingerF : splashF) : e.mob && look && look.poof ? poofs[look.poof] : poof;
+        const frames = e.wind ? (e.radius > WC.splash.radius_u ? gustL : gustF) : e.kind === 'explosion' ? (e.radius > M.TUNING.tnt.radius ? explosionBig : explosion) : e.kind === 'splash' ? (e.radius > art.potion.splash.radius_u ? lingerF : splashF) : e.mob && look && look.poof ? poofs[look.poof] : poof;
         const f = Math.min(frames.length - 1, Math.floor(e.age / e.life * frames.length));
         actors.push({ s: e.kind === 'splash' ? skinS(look, e.wind ? 'windCharge' : 'potion', frames[f]) : frames[f], x: e.x, y: e.y, shadow: e.kind === 'poof' ? smallShadow : null, order: 3 });
       }
@@ -1276,10 +1299,11 @@
       glyph(e.label.text, ox + e.label.x, oy + e.label.y, e.label);
       glyph(fillIn(e.value.text, { emeralds: n }), ox + e.value.x, oy + e.value.y, e.value);
     }
-    function drawUnlock(r, ox, oy, it) {
+    function drawUnlock(r, ox, oy, it, game) {
+      const UV = M.UI.unlockView(it, game);
       g2.drawImage(p15(r.piece), ox + r.x, oy + r.y);
       const icon = A15.unlock_icons[it.id] && typeof A15.unlock_icons[it.id] === 'string' ? A15.unlock_icons[it.id] : A15.unlock_icons.other;
-      const pc4 = it.cosmetic ? art.trades_a31.pieces[art.trades_a31.items[it.cosmetic].icon] : it.weapon ? art.journal_a30.pieces[art.journal_a30.mastery.slots[it.weapon].icon] : null;
+      const pc4 = it.cosmetic ? art.trades_a31.pieces[art.trades_a31.items[it.cosmetic].icon] : it.weapon ? art.journal_a30.pieces[UV.icon || art.journal_a30.mastery.slots[it.weapon].icon] : null;
       if (pc4) {
         const b = r.icon.box, k = Math.min(1, b.w / pc4.frame_size.w, b.h / pc4.frame_size.h);
         const w = Math.round(pc4.frame_size.w * k), h = Math.round(pc4.frame_size.h * k);
@@ -1288,7 +1312,6 @@
         const pc = art.journal_a24.pieces[art.journal_a24.advancements[it.adv].icon], b = r.icon.box;
         g2.drawImage(images[pc.file], ox + b.x + Math.floor((b.w - pc.frame_size.w) / 2), oy + b.y + Math.floor((b.h - pc.frame_size.h) / 2));
       } else g2.drawImage(it.id === 'pearl' ? images[A23.unlock_icon.icon.file] : p15(icon), ox + r.icon.box.x, oy + r.icon.box.y);
-      const UV = M.UI.unlockView(it);
       glyph(UV.label, ox + r.name.x, oy + r.name.y, r.name);
       if (UV.tag) glyph(UV.tag, ox + r.reward.value.x, oy + r.reward.value.y, Object.assign({}, r.reward.value, { color: '#ece2cc' }));
       if (it.reward > 0) {
@@ -1328,7 +1351,7 @@
       nine(p15('panel_victory'), ox + B.x, oy + B.y, B.w, B.h, 8);
       text('ALL ' + list.length + ' UNLOCKS', ox + 320, oy + B.y + 18, 'ps', 8, GOLD, 'center');
       const r = A15.run_end_rows.new_unlocks.rows[0], x = ox + 320 - 110, y = oy + B.y + U.LIST.top;
-      list.slice(top, top + B.n).forEach((it, i) => drawUnlock(r, x - r.x, y + i * U.LIST.step - r.y, it));
+      list.slice(top, top + B.n).forEach((it, i) => drawUnlock(r, x - r.x, y + i * U.LIST.step - r.y, it, app.game()));
       if (list.length > B.n) {
         const th = B.n * U.LIST.step - 4, sh = Math.max(12, Math.round(th * B.n / list.length));
         fill(x + 228, y, 4, th, LK.track);
@@ -1356,7 +1379,7 @@
       const N = A15.run_end_rows.new_unlocks;
       if (end.unlocks.length) {
         glyph(N.heading.text, rx, y + K.top - 1, N.heading);
-        end.unlocks.slice(0, M.TUNING.progression.shared.unlocksShown).forEach((it, i) => drawUnlock(N.rows[i], rx - N.rows[i].x, y + K.top + K.rows - N.rows[0].y, it));
+        end.unlocks.slice(0, M.TUNING.progression.shared.unlocksShown).forEach((it, i) => drawUnlock(N.rows[i], rx - N.rows[i].x, y + K.top + K.rows - N.rows[0].y, it, g));
         const more = items.find((q) => q.id === 'more');
         if (more) {
           const c = U.SMALL_BUTTON[sel === 'more' ? 'focused' : 'normal'], m = E.more;
@@ -1517,12 +1540,11 @@
         ox = layout.arenaX + (app.shake && e.id ? M.UI.shakeX(app.shake, e.id) : 0);
         if (trades && ((e.id === A31.reveal.id && !app.tradesReveal) || (e.id === A31.reveal.hint && app.tradesReveal))) continue;
         if (e.type === 'hero_preview') {
-          const hero = PR.loadoutOf(s).hero, LP = M.UI.lookPreview(app), W2 = LP.worn;
+          const hero = PR.loadoutOf(s).hero, W2 = M.UI.lookPreview(app).worn;
           q33(e.piece, e.x, e.y);
           drawLook(e, W2);
           const pv = { hero: A27.heroes[hero].name, armor: W2.armor ? A33.items[W2.armor].name : e.none, cape: W2.cape ? A33.items[W2.cape].name : e.none };
           for (const t of [e.hero, e.armor, e.cape]) say(t, fillIn(t.text, pv));
-          if (LP.peek) glyph('PREVIEW', ox + e.hero.x + e.hero.max_w, oy + e.hero.y, Object.assign({}, e.hero, { align: 'right', color: '#ffc4b0' }));
           continue;
         }
         if (e.type === 'mastery_row') {
@@ -1605,17 +1627,20 @@
         }
         if (e.type === 'hero_card' || e.type === 'weapon_card') {
           const I = M.UI.cardView(s, e, sel === e.id), img = (f, x, y) => g2.drawImage(images[f], ox + x, oy + y);
+          if (I.outline) { const t = I.outline.t; rect(e.x - t, e.y - t, e.w + 2 * t, e.h + 2 * t, I.outline.color); }
           rect(e.x, e.y, e.w, e.h, I.fill, I.border, I.thick);
+          const B = I.badge;
+          if (B) { rect(e.x + B.x, e.y + B.y, B.w, B.h, B.fill); g2.drawImage(checkMark(I.mark, B.check), ox + e.x + B.x + B.dx, oy + e.y + B.y + B.dy); }
           if (e.type === 'hero_card') {
             const U = M.UI.HERO, cx = e.x + e.w / 2;
             img(I.icon, e.x + U.icon.dx, e.y + U.icon.dy);
-            if (I.mark) img(I.mark, e.x + (I.locked ? 68 : 69), e.y + (I.locked ? 5 : 6));
+            if (I.locked) img(I.mark, e.x + 68, e.y + 5);
             ink(I.name, cx, e.y + U.name, I.nameColor, 'center');
             I.lines.forEach((l, i) => ink(l, cx, e.y + U.lines + i * U.pitch, I.lineColor, 'center'));
           } else {
             const U = M.UI.PAIR;
             img(I.icon, e.x + U.icon.dx + ((U.icon.w - I.iw) >> 1), e.y + ((e.h - I.ih) >> 1));
-            if (I.mark) img(I.mark, e.x + e.w - 12, e.y + 5);
+            if (I.locked) img(I.mark, e.x + e.w - 12, e.y + 5);
             ink(I.name, e.x + U.text, e.y + U.name, I.nameColor);
             ink(I.lines[0], e.x + U.text, e.y + U.line, I.lineColor);
           }
@@ -1631,7 +1656,7 @@
           rect(e.x, e.y, e.w, e.h, I.fill, I.border, I.thick);
           if (e.pick) {
             ink(I.label, 274, ty, sel === e.id ? GOLD : CREAM);
-            for (let i = 0; i < 4; i++) { rect(e.x + 9 - i, e.y + 9 + i, 1, 7 - 2 * i, I.color); rect(e.x + e.w - 10 + i, e.y + 9 + i, 1, 7 - 2 * i, I.color); }
+            if (I.arrows) for (let i = 0; i < 4; i++) { rect(e.x + 9 - i, e.y + 9 + i, 1, 7 - 2 * i, I.color); rect(e.x + e.w - 10 + i, e.y + 9 + i, 1, 7 - 2 * i, I.color); }
           }
           const ix = e.x + (e.pick ? U.icon.dx : 8), vx = e.x + (e.pick ? U.value.dx : 32);
           if (I.icon) g2.drawImage(images[I.icon], ox + ix, oy + e.y + U.icon.dy);
@@ -1640,7 +1665,7 @@
           if (sel === e.id) lookDetail = I;
           continue;
         }
-        if (e.type === 'look_detail') { ink(lookDetail ? lookDetail.detail : e.empty, e.x, e.y, lookDetail ? lookDetail.detailColor : '#ece2cc'); continue; }
+        if (e.type === 'look_detail') { if (lookDetail || e.empty) ink(lookDetail ? lookDetail.detail : e.empty, e.x, e.y, lookDetail ? lookDetail.detailColor : '#ece2cc'); continue; }
         if (e.type === 'shop_row') {
           const U = M.UI.TRADE, I = M.UI.tradeView(s, e.item, sel === e.id, app.buyPress, e.id);
           rect(e.x, e.y, e.w, e.h, I.fill, I.border, I.thick);
@@ -1669,7 +1694,14 @@
           if (R.base === 'owned') q31(mk.owned, e.status.x - width(e.status, st.status) - mk.gap - A31.pieces[mk.owned].frame_size.w, mk.owned_y);
           continue;
         }
-        if (e.type === 'image') put(e.piece, e.x, e.y);
+        if (e.type === 'image') {
+          put(e.piece, e.x, e.y);
+          // MY-145: the hero a run would start with goes on with the scene itself, under everything drawn after it.
+          if (e.piece === 'scene') {
+            const YH = art.yard_a55.heroes, spot = (app.journal && YH[PR.loadoutOf(s).hero]) || YH.steve, hs = sprite(spot.file, {});
+            g2.drawImage(hs.img, ox + spot.x - hs.ax, oy + spot.y - hs.ay);
+          }
+        }
         else if (e.type === 'text') say(e, fillIn(e.text, v));
         else if (e.type === 'balance') {
           put(e.piece, e.x, e.y); put(e.icon.piece, e.icon.x, e.icon.y);

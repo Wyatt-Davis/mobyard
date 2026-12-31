@@ -42,15 +42,18 @@
     return f;
   }
   // MY-82: LOOKS list. Pickers are 'pick:<slot>', headings '#<kind>', toggles the cosmetic id.
-  function lookEntries() {
-    const C = M.Cosmetics, of = (k) => C.IDS.filter((id) => C.ITEMS[id].kind === k);
-    return ['armor', 'cape', 'pet', 'poof'].map((k) => 'pick:' + k).concat(['#skin'], M.Weapons.HOTBAR.map((w) => 'pick:' + C.slotOf('skin_' + w + '_1')),
-      ...['decor', 'banner', 'trophy'].map((k) => ['#' + k].concat(of(k))));
+  // MY-156: skin pickers and yard rows only for owned looks, and no empty headings.
+  function lookEntries(save) {
+    const C = M.Cosmetics, own = (save && save.cosmetics) || [], of = (k) => C.IDS.filter((id) => C.ITEMS[id].kind === k && own.includes(id));
+    const part = (k, rows) => (rows.length ? ['#' + k].concat(rows) : []);
+    const skins = M.Weapons.HOTBAR.map((w) => C.slotOf('skin_' + w + '_1')).filter((s) => pickIds(s).some((id) => own.includes(id)));
+    return ['armor', 'cape', 'pet', 'poof'].map((k) => 'pick:' + k).concat(part('skin', skins.map((s) => 'pick:' + s)),
+      ...['decor', 'banner', 'trophy'].map((k) => part(k, of(k))));
   }
   const pickIds = (slot) => M.Cosmetics.IDS.filter((id) => M.Cosmetics.slotOf(id) === slot);
   function pickOptions(save, slot) {
     const own = save.cosmetics || [], all = pickIds(slot);
-    return [null].concat(all.filter((id) => own.includes(id)), all.filter((id) => !own.includes(id)));
+    return [null].concat(all.filter((id) => own.includes(id)));
   }
   const pickKind = (slot) => M.Cosmetics.ITEMS[pickIds(slot)[0]].kind;
   // One wheel event of a mouse notch moves one row; small trackpad deltas add up.
@@ -149,12 +152,12 @@
     app.journalList = createFilterList([{ id: 'advancements', label: 'GOALS', ids: PR.ADV.slice(), visible: 4 },
       { id: 'mastery', label: 'MASTERY', ids: M.Weapons.HOTBAR.slice(), visible: 4 },
       { id: 'bestiary', label: 'BESTIARY', ids: CO.BIOMES.flatMap((b) => ['#' + b].concat(CO.ROSTER[b])), visible: 6 }], 4);
-    app.loadoutList = createFilterList([{ id: 'loadout', label: 'HERO & WEAPONS', ids: [], visible: 1 }, { id: 'cosmetics', label: 'LOOKS', ids: lookEntries(), visible: 4 }], 4);
+    app.loadoutList = createFilterList([{ id: 'loadout', label: 'HERO & WEAPONS', ids: [], visible: 1 }, { id: 'cosmetics', label: 'LOOKS', ids: lookEntries(app.save), visible: 4 }], 4);
+    const syncLooks = () => { const f = app.loadoutList; f.groups[1].ids = lookEntries(app.save); f.scroll(0); };
     app.filterList = () => (inTrades() ? app.tradeList : app.journal && app.tab === 'journal' ? app.journalList : app.trades && app.tab === 'loadout' ? app.loadoutList : null);
     const hasChips = () => !!app.filterList() && (app.trades || inTrades());
-    // A locked look being previewed: { slot, id }.
-    app.peek = null; let lookKind = null, lookItem = null, newLooks = [], newGoals = []; // MY-91: category of the last picker changed or browsed
-    app.peekOn = (slot) => { const it = app.peek && app.peek.slot === slot && app.screen === 'home_base' && !app.settings ? app.items()[app.sel] : null; return it && it.pick === slot ? app.peek.id : null; };
+    // A locked look shown in its row: { slot, id }.
+    let lookKind = null, lookItem = null, newLooks = [], newGoals = []; // MY-91: category of the last picker changed or browsed
     // MY-76: badges live in memory only. armed tabs may show an affordable badge; fresh tabs hold something new.
     const SHOPS = ['beacon', 'enchant', 'trades'];
     let armed = new Set(SHOPS), fresh = new Set();
@@ -209,7 +212,7 @@
     app.medalFor = (a, d) => app.save.medals[a + ':' + d] || 0;
     app.resetProgress = (confirmed) => {
       if (!M.Save.reset(app.save, confirmed)) return false;
-      armed = new Set(); fresh = new Set(); newArenas.clear(); newLooks = []; newGoals = []; lookItem = null; banked = { n: 0, runs: 0 }; app.welcome = null; app.tradeList.reset(); app.journalList.reset(); app.section = 'advancements'; app.loadoutList.reset(); app.lsection = 'loadout';
+      armed = new Set(); fresh = new Set(); newArenas.clear(); newLooks = []; newGoals = []; lookItem = null; banked = { n: 0, runs: 0 }; app.welcome = null; app.tradeList.reset(); app.journalList.reset(); app.section = 'advancements'; app.loadoutList.reset(); syncLooks(); app.lsection = 'loadout';
       persist();
       return true;
     };
@@ -250,7 +253,7 @@
         ];
         case 'leave_confirm': return [{ id: 'cancel', label: 'CANCEL' }, { id: 'confirm', label: app.leaving === 'restart' ? 'RESTART' : 'QUIT', danger: true }];
         case 'victory':
-          if (!app.finished) return [{ id: 'keep_going', label: 'KEEP GOING' }, { id: 'finish', label: 'FINISH' }, { id: 'home_base', label: 'FINISH & HOME' }, ...moreItems()];
+          if (!app.finished) return [{ id: 'keep_going', label: 'KEEP GOING' }, { id: 'finish', label: 'FINISH' }, { id: 'home_base', label: 'HOME BASE' }, ...moreItems()];
           // falls through
         case 'gameover': return [{ id: 'retry', label: 'RETRY' }, { id: 'arenas', label: 'ARENA SELECT' },
           ...(app.runEnd ? [{ id: 'home_base', label: 'HOME BASE' }] : []), { id: 'title', label: 'TITLE' }, ...moreItems()];
@@ -325,7 +328,7 @@
     const go = (screen, sel = 0) => {
       app.hudFade = ENDS.includes(screen) && app.screen === 'playing' ? 0 : null;
       app.screen = screen; app.sel = sel; app.hover = null; screenId++; app.unlockList = null; cameFrom = 0;
-      app.playPress = 0; app.buyPress = null; app.flash = null; app.float = null; app.shake = null; app.count = null; app.sparks = null; bought = null; app.laterHint = false; app.peek = null;
+      app.playPress = 0; app.buyPress = null; app.flash = null; app.float = null; app.shake = null; app.count = null; app.sparks = null; bought = null; app.laterHint = false;
       if (screen !== 'arenas') app.arenaFrom = null;
       if (screen !== 'controls') app.controlsFrom = null;
       if (screen !== 'leave_confirm') app.leaving = null;
@@ -352,7 +355,7 @@
       app.hover = key;
       if (t.kind === 'station') { if (app.sel !== t.index) app.sound('menuMove'); return; } // MY-74: hovering a station leaves keyboard focus alone
       if (t.kind === 'curse') { if (app.curse !== t.id && app.sel === t.index) app.sound('menuMove'); app.curse = t.id; }
-      if (app.sel !== t.index) { app.sel = t.index; app.sound('menuMove'); moved(); }
+      if (app.sel !== t.index) { app.sel = t.index; app.sound('menuMove'); }
     };
     app.click = (t) => {
       app.laterHint = false;
@@ -378,7 +381,7 @@
         app.sel = indexOf(t.id); activate(t.id, null);
         return true;
       }
-      app.sel = t.index; moved();
+      app.sel = t.index;
       if (t.kind === 'arrow') { const it = app.items()[t.index]; if (!it || !it.pick) return false; browse(it.pick, t.dir); }
       else if (t.kind === 'vol_down' || t.kind === 'vol_up') { const it = app.items()[t.index]; if (!it || !it.volume) return false; app.setVolume(it.volume, t.kind === 'vol_up' ? 1 : -1); }
       else if (t.kind === 'vol_mute') { const it = app.items()[t.index]; if (!it || !it.volume) return false; app.toggleChannel(it.volume); }
@@ -484,33 +487,31 @@
       return true;
     }
     const firstRow = () => app.tabs().length + (hasChips() ? app.filterList().groups.length : 0);
-    // Focus moved: a locked preview snaps back.
-    function moved() {
-      if (!app.peek || !inWear() || app.screen !== 'home_base' || app.settings) return;
-      const it = app.items()[app.sel];
-      if (!it || it.pick !== app.peek.slot) app.peek = null;
+    // MY-156: an empty row only aims GO TO TRADES at its category.
+    function noLooks(slot) {
+      if (pickOptions(app.save, slot).length > 1) return false;
+      lookKind = pickKind(slot); lookItem = null; app.sound('deny');
+      return true;
     }
     function browse(slot, dir) {
+      if (noLooks(slot)) return;
       lookKind = pickKind(slot);
       const opts = pickOptions(app.save, slot), worn = CO.worn(app.save)[slot] || null;
-      const cur = app.peek && app.peek.slot === slot ? app.peek.id : worn;
-      const next = opts[(opts.indexOf(cur) + dir + opts.length) % opts.length];
-      app.peek = null; lookItem = next;
-      if (next && !CO.canEquip(app.save, next)) { app.peek = { slot, id: next }; app.sound('menuMove'); return; }
-      if (next === worn) { if (next !== cur) app.sound('menuMove'); return; }
+      const next = opts[(opts.indexOf(worn) + dir + opts.length) % opts.length];
+      lookItem = next;
+      if (next === worn) return;
       CO.toggle(app.save, next || worn); persist(); app.sound('toggle');
     }
     // Focus stays on a chip, tab or footer button; from a row it moves to the new list's first row.
     function changeChip(fn) {
       const it = app.items()[app.sel];
       if (!fn(app.filterList())) return;
-      app.sound('tab'); app.flash = null; app.buyPress = null; app.peek = null; app.shake = null; app.sparks = null;
+      app.sound('tab'); app.flash = null; app.buyPress = null; app.shake = null; app.sparks = null;
       const chip = app.filterList().chip;
       if (app.tab === 'journal') { app.section = chip; app.journalReveal = chip !== 'advancements' && reveal(chip); }
-      if (app.tab === 'loadout') { app.lsection = chip; app.loadoutReveal = reveal(chip); lookKind = null; lookItem = null; }
+      if (app.tab === 'loadout') { syncLooks(); app.lsection = chip; app.loadoutReveal = reveal(chip); lookKind = null; lookItem = null; }
       app.sel = it && it.at === undefined && app.items().some((x) => x.id === it.id) ? indexOf(it.id) : firstRow();
       focusNewLook();
-      moved();
     }
     // MY-77: the wheel scrolls the open list and keeps focus on a visible row.
     app.wheel = (n) => {
@@ -523,7 +524,6 @@
       if (it && it.at !== undefined) {
         const seen = list.filter((x) => x.at !== undefined && x.at >= f.top && x.at < f.top + f.visible);
         if (seen.length) app.sel = list.indexOf(it.at < f.top ? seen[0] : it.at >= f.top + f.visible ? seen[seen.length - 1] : it);
-        moved();
       }
       app.hover = null;
       app.sound('menuMove');
@@ -549,6 +549,7 @@
     // MY-118: a look earned since LOOKS was last open takes focus once.
     function focusNewLook() {
       if (!inWear() || !newLooks.length) return;
+      syncLooks();
       const ids = app.loadoutList.ids(), at = newLooks.filter((id) => CO.canEquip(app.save, id)).map((id) => ids.indexOf(lookRow(id))).filter((i) => i >= 0);
       newLooks = [];
       if (!at.length) return;
@@ -564,6 +565,8 @@
       newGoals = [];
     }
     function openLook(id) {
+      if (!CO.canEquip(app.save, id)) return;
+      syncLooks();
       run('loadout', null);
       app.lsection = 'cosmetics'; app.loadoutList.select('cosmetics'); app.loadoutReveal = reveal('cosmetics');
       const slot = CO.slotOf(id), at = app.loadoutList.ids().indexOf(slot === 'decor' ? id : 'pick:' + slot);
@@ -676,7 +679,7 @@
         return;
       }
       if (app.screen === 'home_base' && inWear()) {
-        if (id.startsWith('pick_')) { if (app.peek && app.peek.slot === id.slice(5)) { lookItem = app.peek.id; lookKind = pickKind(app.peek.slot); deny(id); } return; }
+        if (id.startsWith('pick_')) { noLooks(id.slice(5)); return; }
         if (id.startsWith('look_')) { if (CO.toggle(app.save, id.slice(5))) { lookKind = CO.ITEMS[id.slice(5)].kind; lookItem = null; persist(); app.sound('toggle'); } else { lookItem = id.slice(5); lookKind = CO.ITEMS[lookItem].kind; deny(id); } return; }
         if (id === 'goto_trades') { run('trades', code, true); if (lookKind) { app.tradeList.select(lookKind); const i = lookItem ? app.tradeList.ids().indexOf(lookItem) : -1; app.sel = i >= 0 ? firstRow() + i : defaultRow(); app.tradeList.reveal(app.sel - firstRow()); } return; }
       }
@@ -713,7 +716,8 @@
           app.tab = 'beacon'; app.view = next; app.journalReveal = false; app.loadoutReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.sel = defaultRow(); break;
         }
         case 'loadout':
-          if (app.tab !== 'loadout') { app.tab = 'loadout'; app.journalReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.loadoutList.reset(); app.lsection = 'loadout'; app.peek = null; lookKind = null; lookItem = null;
+          syncLooks();
+          if (app.tab !== 'loadout') { app.tab = 'loadout'; app.journalReveal = false; app.tradesReveal = false; app.section = 'advancements'; app.journalList.reset(); app.loadoutList.reset(); app.lsection = 'loadout'; lookKind = null; lookItem = null;
             if (app.trades && !PR.hasLoadout(app.save)) { app.lsection = 'cosmetics'; app.loadoutList.select('cosmetics'); }
             app.loadoutReveal = reveal(app.lsection); app.sound('tab'); }
           app.sel = firstRow(); app.loadoutList.reveal(0);
@@ -722,7 +726,7 @@
             if (i >= 0) { app.sel = i; app.loadoutList.reveal(app.items()[i].at); }
           }
           focusNewLook();
-          moved(); break;
+          break;
         case 'trades':
           if (app.tab !== 'trades') { app.tab = 'trades'; app.journalReveal = false; app.loadoutReveal = false; app.section = 'advancements'; app.journalList.reset(); app.tradeList.reset(); app.tradesReveal = reveal('trades'); app.sound('tab');
             const g = plain ? null : app.tradeList.groups.find((q) => q.ids.some(canBuyTrade)); // MY-121
@@ -950,7 +954,6 @@
           const to = rows[(at + (act === 'up' ? -1 : 1) + rows.length) % rows.length];
           app.sel = indexOf(to.key === 'tabs' ? app.activeTab() : to.key === 'footer' ? 'back' : to.ids[Math.min(col, to.ids.length - 1)]); app.sound('menuMove');
           if (fl && items[app.sel].at !== undefined) fl.reveal(items[app.sel].at);
-          moved();
           continue;
         }
         const row = app.screen === 'leave_confirm' || app.screen === 'victory' || app.screen === 'enchant' || app.screen === 'reset_confirm' || (app.screen === 'gameover' && !!app.runEnd);
@@ -998,7 +1001,7 @@
         victoryTime: app.victoryTicks / E.tickHz, finished: app.finished, cause: app.cause, unlockList: app.unlockList ? app.unlockList.top : null,
         runEnd: app.runEnd ? { emeralds: app.runEnd.emeralds, paid: app.runEnd.paid, rewards: app.runEnd.rewards, unlocks: app.runEnd.unlocks.map((u) => u.id) } : null,
         progress: JSON.parse(JSON.stringify({ runs: app.save.runs, emeralds: app.save.emeralds, beacon: app.save.beacon, medals: app.save.medals, arenas: app.save.arenas, stats: app.save.stats, revealed: app.save.revealed, enchants: app.save.enchants, advancements: app.save.advancements, loadout: app.save.loadout, cosmetics: app.save.cosmetics })),
-        laterTabs: app.laterTabs(), badges: app.screen === 'home_base' ? app.badges() : [], welcome: app.welcome ? app.welcome.from : null, chip: (app.filterList() || app.tradeList).chip, scroll: (app.filterList() || app.tradeList).top, peek: app.peek ? app.peek.id : null,
+        laterTabs: app.laterTabs(), badges: app.screen === 'home_base' ? app.badges() : [], welcome: app.welcome ? app.welcome.from : null, chip: (app.filterList() || app.tradeList).chip, scroll: (app.filterList() || app.tradeList).top,
         trades: app.trades, section: app.section, lsection: app.lsection, tradesReveal: app.tradesReveal,
         journal: app.journal, pageIds: app.pageIds(), journalReveal: app.journalReveal, loadoutReveal: app.loadoutReveal, pearlReveal: app.screen === 'arenas' ? app.pearlReveal : null, hazardReveal: app.screen === 'arenas' ? app.hazardReveal : null,
         pickTime: app.pickTicks / E.tickHz, pickReveal: app.pickReveal,

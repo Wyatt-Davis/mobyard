@@ -87,7 +87,10 @@
       // An older save is checked once, so advancements it already meets unlock and pay now.
       const adv = M.FEATURES.progression3 && !own(v3, 'advancements') && PR.award(d).length > 0;
       const cos = M.FEATURES.progression4 && !own(v3, 'cosmetics') && C.award(d);
-      if (adv || cos) write(st, d);
+      // MY-144: an older save shows its owned yard items once. The marker exists only while one is owned.
+      if (v3.decorShown === true && C.DECOR.some((id) => d.cosmetics.includes(id))) d.decorShown = true;
+      const shown = !d.decorShown && C.showDecor(d, d.cosmetics);
+      if (adv || cos || shown) write(st, d);
       return d;
     }
     const v2 = readJson(st, V2);
@@ -107,6 +110,7 @@
   function reset(d, confirmed) {
     if (confirmed !== true) return false;
     Object.assign(d, progress());
+    delete d.decorShown;
     return true;
   }
   M.Save = { KEY, V2, OLD, REVEALS, defaults, storage, memory, load, write, reset };

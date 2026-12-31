@@ -262,7 +262,7 @@
     const button = held ? buyButton({ cost: held.cost, pressed: true }) : buyButton({ cost: R.cost || 0, emeralds: save.emeralds, owned: R.owned && !later, locked, focus });
     const G = !held && R.base === 'earned_locked' ? lookGoal(save, id) : null;
     if (G) Object.assign(button, { text: (G.best ? 'BEST ' : '') + G.p + '/' + G.n, live: true, progress: LOCK_BOX });
-    const sub = later ? M.ART.trades_a31.row_states.coming_later.status : R.owned ? (C.DECOR.includes(id) ? 'PLACE IT IN LOADOUT' : 'WEAR IT IN LOADOUT')
+    const sub = later ? M.ART.trades_a31.row_states.coming_later.status : R.owned ? (C.DECOR.includes(id) ? (C.isOn(save, id) ? 'SHOWN IN YOUR YARD' : 'HIDDEN FROM YOUR YARD') : C.isOn(save, id) ? 'EQUIPPED' : 'EQUIP IT IN LOADOUT')
       : locked ? (SHORT[id] ? fillT({ template: SHORT[id], sources: D.requirement.sources }) : R.detail) : TRADE_USE[C.ITEMS[id].kind] || 'COSMETIC ONLY';
     const icon = locked ? M.ART.loadout_a33.pieces[M.ART.loadout_a33.items[id].locked_icon].file : M.ART.trades_a31.pieces[R.icon].file;
     return { id, state, later, name: R.name, icon, sub, subColor: locked ? '#ffc4b0' : BODY, button, fill: focus ? ROW_FOCUS.fill : st.fill, border: focus ? ROW_FOCUS.border : st.border,
@@ -335,7 +335,11 @@
     return c && C.ITEMS[c] ? UNLOCK_KIND[C.ITEMS[c].kind] || null : null;
   }
   // What an unlock row draws; the row itself is left alone.
-  function unlockView(it) {
+  function unlockView(it, game) {
+    // MY-149: a mastery row names the variant used in that run.
+    const v = it.weapon && !it.cosmetic && game ? M.Weapons.variantOf(game, it.weapon) : null;
+    const D = v && M.ART.journal_a30.mastery.slots[it.weapon];
+    if (D && D.variant === v) return { label: M.Progression.LABELS[v] + ' MASTERY ' + M.Cosmetics.EMERALD_LEVEL, tag: null, icon: D.variant_icon };
     const tag = it.reward > 0 ? null : unlockTag(it);
     if (!tag) return { label: it.label, tag: null };
     const r = M.ART.progression_a15.run_end_rows.new_unlocks.rows[0];
@@ -370,7 +374,7 @@
     if (f.scrolls()) out.push(...listBar(f, { y: 314 }));
     return out;
   }
-  const CARD_STATES = { normal: { fill: ROWFILL, border: LINE, line: BODY }, equipped: { fill: '#182c1c', border: GREEN, line: GREEN }, locked: { fill: '#121016', border: '#3a3444', line: SALMON } };
+  const CARD_STATES = { normal: { fill: ROWFILL, border: LINE, line: BODY }, equipped: { fill: '#1e4a28', border: '#5fd36a', line: GREEN, name: CREAM, thick: 2, check: '#0e2412' }, locked: { fill: '#121016', border: '#3a3444', line: SALMON } };
   const HERO = { x: 274, step: 84, y: 130, w: 80, h: 62, icon: { dx: 32, dy: 5 }, name: 25, lines: 36, pitch: 9, max: 74, head: 118 };
   // MY-139: larger portraits and the card layout that holds them.
   const A53 = M.ART && M.ART.portraits_a53;
@@ -412,9 +416,13 @@
     const state = locked ? 'locked' : equipped ? 'equipped' : 'normal', st = CARD_STATES[state];
     const C53 = !e.slot && A53 && A53.cards[id];
     const ic = C53 ? { file: locked ? C53.locked_icon : C53.icon, frame_size: { w: 24, h: 24 } } : L.pieces[locked ? D.locked_icon : D.icon];
+    // MY-153: a chosen card keeps its look under focus; focus is gold only and never replaces the fill.
+    const gold = !!focus && !equipped;
     return { id, state, locked, equipped, name: D.name, lines, icon: ic.file, iw: ic.frame_size.w, ih: ic.frame_size.h,
       mark: locked ? L.pieces.lock.file : equipped ? L.pieces.check.file : null,
-      fill: focus ? ROW_FOCUS.fill : st.fill, border: focus ? GOLD : st.border, thick: focus ? 2 : 1, nameColor: focus ? GOLD : CREAM, lineColor: st.line };
+      fill: st.fill, border: gold ? GOLD : st.border, thick: gold ? 2 : st.thick || 1, nameColor: gold ? GOLD : st.name || CREAM, lineColor: st.line,
+      outline: focus && equipped ? { color: GOLD, t: 1 } : null,
+      badge: equipped ? { x: (e.slot ? PAIR.w : HERO.w) - 15, y: 4, w: 11, h: 10, fill: st.border, check: st.check, dx: 2, dy: 2 } : null };
   }
   const LOOK = { y: 164, step: 28, x: 360, w: 246, h: 24, arrow: 16, icon: { dx: 18, dy: 4 }, value: { dx: 40, dy: 9 }, right: 16, label: 80, detail: 284 };
   const HEADS = { skin: 'SKINS', decor: 'DECOR', banner: 'BANNERS', trophy: 'TROPHIES' };
@@ -426,40 +434,45 @@
     if (!(n > 1 && p > 0)) return null;
     return { p: Math.min(p, n), n, best: c.adv === 'tntBlast' };
   }
-  function lookProgress(s, id) {
-    const G = lookGoal(s, id);
-    return !G ? '' : G.best ? ' (BEST ' + G.p + ')' : ' (' + G.p + '/' + G.n + ')';
-  }
   function wornDetail(c, name) {
     if (c.kind === 'poof') return 'EQUIPPED. COLORS PUFFS WHEN MOBS DIE';
     if (c.kind === 'pet') return 'EQUIPPED. FOLLOWS YOU BUT NEVER FIGHTS';
     const v = c.kind === 'skin' ? M.Progression.variantIn(M.Weapons.ORDER.indexOf(c.weapon) + 1) : null;
     return v ? 'EQUIPPED. ALSO ON ' + M.ART.loadout_a27.slots.find((q) => q.options[v]).options[v].name : 'EQUIPPED: ' + name;
   }
+  // MY-143: the hero shows only what is worn.
   function lookPreview(app) {
-    const worn = M.Cosmetics.worn(app.save);
-    for (const k of ['armor', 'cape', 'pet']) { const id = app.peekOn ? app.peekOn(k) : null; if (id) return { worn: Object.assign({}, worn, { [k]: id }), peek: id }; }
-    return { worn, peek: null };
+    return { worn: M.Cosmetics.worn(app.save) };
   }
   function lookView(app, e, focus) {
     const C = M.Cosmetics, L = M.ART.loadout_a33, s = app.save, own = s.cosmetics || [];
     const base = { fill: focus ? ROW_FOCUS.fill : ROWFILL, border: focus ? GOLD : LINE, thick: focus ? 2 : 1, color: focus ? GOLD : CREAM };
-    const need = (id, I) => (L.items[id].coming_later_until && !M.FEATURES[L.items[id].coming_later_until] ? I.status : I.requirement + lookProgress(s, id));
     const file = (k) => L.pieces[k].file;
     if (e.pick) {
-      const all = M.FilterList.pickIds(e.pick), c = C.ITEMS[all[0]], peek = app.peekOn ? app.peekOn(e.pick) : null;
-      const id = peek || C.worn(s)[e.pick] || null, I = id ? cosmeticItem(s, id, false) : null, locked = !!I && I.locked;
-      return Object.assign(base, { item: id, locked, label: c.kind === 'skin' ? C.SLOT_NAMES[c.weapon] : c.kind.toUpperCase(), value: I ? I.name : 'NONE', icon: I ? file(I.icon) : null,
-        side: locked ? 'LOCKED' : all.filter((x) => own.includes(x)).length + ' OWNED', sideColor: locked ? SALMON : GREEN,
-        detail: !I ? 'NOTHING EQUIPPED' : locked ? need(id, I) : wornDetail(c, I.name), detailColor: locked ? SALMON : BODY });
+      const all = M.FilterList.pickIds(e.pick), c = C.ITEMS[all[0]], n = all.filter((x) => own.includes(x)).length;
+      const id = C.worn(s)[e.pick] || null, I = id ? cosmeticItem(s, id, false) : null;
+      return Object.assign(base, { item: id, arrows: n > 0, label: c.kind === 'skin' ? C.SLOT_NAMES[c.weapon] : c.kind.toUpperCase(), value: I ? I.name : 'NONE', icon: I ? file(I.icon) : null,
+        side: n + ' OWNED', sideColor: GREEN,
+        detail: !n ? 'NONE OWNED YET. FIND LOOKS IN TRADES' : !I ? 'NOTHING EQUIPPED' : wornDetail(c, I.name), detailColor: BODY });
     }
     const I = cosmeticItem(s, e.item, false);
-    return Object.assign(base, { item: e.item, locked: I.locked, value: I.name, icon: file(I.icon), side: I.locked ? 'LOCKED' : I.equipped ? 'PLACED' : 'HIDDEN',
-      sideColor: I.locked ? SALMON : I.equipped ? GREEN : BODY, detail: I.locked ? need(e.item, I) : I.equipped ? 'SHOWN IN YOUR YARD' : 'HIDDEN FROM YOUR YARD', detailColor: I.locked ? SALMON : BODY });
+    return Object.assign(base, { item: e.item, value: I.name, icon: file(I.icon), side: I.equipped ? 'PLACED' : 'HIDDEN',
+      sideColor: I.equipped ? GREEN : BODY, detail: I.equipped ? 'SHOWN IN YOUR YARD' : 'HIDDEN FROM YOUR YARD', detailColor: BODY });
+  }
+  // MY-156: a layout built from a snapshot has no save, so its menu ids stand in for the owned looks.
+  function listedLooks(app) {
+    if (app.save || app.loadoutList || !app.items || !inWear(app)) return app.save || {};
+    const cosmetics = [];
+    for (const { id } of app.items()) {
+      if (typeof id !== 'string') continue;
+      if (id.startsWith('pick_')) cosmetics.push(...M.FilterList.pickIds(id.slice(5)).slice(0, 1));
+      else if (id.startsWith('look_')) cosmetics.push(id.slice(5));
+    }
+    return { cosmetics };
   }
   function loadoutPanel(app) {
-    const PR = M.Progression, P = M.TUNING.progression;
-    const f = listOf(app, app.loadoutList, [{ id: 'loadout', label: 'HERO & WEAPONS', ids: [], visible: 1 }, { id: 'cosmetics', label: 'LOOKS', ids: M.FilterList.lookEntries(), visible: 4 }], app.lsection);
+    const PR = M.Progression, P = M.TUNING.progression, owned = listedLooks(app);
+    const f = listOf(app, app.loadoutList, [{ id: 'loadout', label: 'HERO & WEAPONS', ids: [], visible: 1 }, { id: 'cosmetics', label: 'LOOKS', ids: app.loadoutList ? [] : M.FilterList.lookEntries(owned), visible: 4 }], app.lsection);
     const out = [PANEL_BG, say('loadout_heading', 274, 83, 'LOADOUT', GOLD, { font: PRESS }), say('loadout_note', 606, 84, inWear(app) && app.save ? 'OWNED ' + (app.save.cosmetics || []).length + '/' + M.Cosmetics.IDS.length : 'USED FROM NEXT RUN', CREAM, { align: 'right' })];
     if (app.trades) out.push(...chipGrid(f.groups, { y: 96, w: 164, cols: 2, chip: f.chip }));
     if (inWear(app)) {
@@ -468,13 +481,13 @@
       f.shown().forEach((e, k) => {
         const y = LOOK.y + k * LOOK.step;
         if (M.FilterList.isHead(e)) out.push({ type: 'look_head', id: 'head_' + e.slice(1), text: HEADS[e.slice(1)], x: 274, y, w: 332, h: LOOK.h });
-        else if (e.startsWith('pick:')) out.push({ type: 'look_row', id: 'pick_' + e.slice(5), pick: e.slice(5), x: LOOK.x, y, w: LOOK.w, h: LOOK.h });
+        else if (e.startsWith('pick:')) out.push({ type: 'look_row', id: 'pick_' + e.slice(5), pick: e.slice(5), arrows: M.FilterList.pickOptions(owned, e.slice(5)).length > 1, x: LOOK.x, y, w: LOOK.w, h: LOOK.h });
         else out.push({ type: 'look_row', id: 'look_' + e, item: e, x: 274, y, w: 332, h: LOOK.h });
       });
-      out.push({ type: 'look_detail', id: 'look_detail', x: 274, y: LOOK.detail, empty: f.label() },
-        { type: 'scrollbar', id: 'list_bar', x: 609, y: LOOK.y, w: 3, h: 4 * LOOK.step - 4, track: '#0e0c12', border: '#4a4258', fill: '#bfb4a0', vertical: true,
-          thumb: { y: LOOK.y + Math.round((108 - 24) * f.top / f.max()), h: 24 } },
-        { type: 'image', piece: 'divider_tab', x: 274, y: 302 }, say('looks_more', 274, 312, 'WANT MORE LOOKS?', BODY),
+      out.push({ type: 'look_detail', id: 'look_detail', x: 274, y: LOOK.detail, empty: f.label() || '' });
+      if (f.scrolls()) out.push({ type: 'scrollbar', id: 'list_bar', x: 609, y: LOOK.y, w: 3, h: 4 * LOOK.step - 4, track: '#0e0c12', border: '#4a4258', fill: '#bfb4a0', vertical: true,
+          thumb: { y: LOOK.y + Math.round((108 - 24) * f.top / f.max()), h: 24 } });
+      out.push({ type: 'image', piece: 'divider_tab', x: 274, y: 302 }, say('looks_more', 274, 312, 'WANT MORE LOOKS?', BODY),
         { type: 'menu_item', id: 'goto_trades', label: 'GO TO TRADES', x: 470, y: 308, w: 136, h: 18, live: true, small: true });
       return out;
     }
@@ -542,7 +555,8 @@
     const id = app.tradePreview && app.save ? app.tradePreview() : null, C = M.Cosmetics;
     if (!id || C.later(id)) return null;
     const kind = C.ITEMS[id].kind;
-    if (C.DECOR.includes(id)) return { id, kind, decor: id };
+    // MY-148: an owned yard item follows whether it is shown.
+    if (C.DECOR.includes(id)) return (app.save.cosmetics || []).includes(id) ? null : { id, kind, decor: id };
     if (!['armor', 'cape', 'pet'].includes(kind)) return null;
     const worn = Object.assign({}, C.worn(app.save), { [kind]: id });
     return Object.assign({}, CARD, { id, kind, worn, arrow: null, title: 'PREVIEW', name: M.ART.trades_a31.items[id].name,
@@ -799,7 +813,7 @@
       for (const e of list) {
         if (e.type === 'later_tab') { out.push({ kind: 'later', part: 'tab', index: Math.max(0, app.sel || 0), id: e.id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h }); continue; }
         if (!HOME_TYPES.includes(e.type)) continue;
-        if (e.pick) for (const dir of [-1, 1]) out.push({ kind: 'arrow', dir, index: items.findIndex((it) => it.id === e.id), id: e.id, x: L.arenaX + (dir < 0 ? e.x : e.x + e.w - LOOK.arrow), y: L.arenaY + e.y, w: LOOK.arrow, h: e.h });
+        if (e.pick && e.arrows) for (const dir of [-1, 1]) out.push({ kind: 'arrow', dir, index: items.findIndex((it) => it.id === e.id), id: e.id, x: L.arenaX + (dir < 0 ? e.x : e.x + e.w - LOOK.arrow), y: L.arenaY + e.y, w: LOOK.arrow, h: e.h });
         if (VOLUME[e.id]) for (const b of volumeButtons({ x: L.arenaX + e.x, y: L.arenaY + e.y }, GEAR_VOL).concat(muteArea({ x: L.arenaX + e.x, y: L.arenaY + e.y, h: e.h }, GEAR_VOL))) out.push(Object.assign({ index: items.findIndex((it) => it.id === e.id), id: e.id }, b));
         out.push({ kind: 'item', index: items.findIndex((it) => it.id === e.id), id: e.id, x: L.arenaX + e.x, y: L.arenaY + e.y, w: e.w, h: e.h });
       }

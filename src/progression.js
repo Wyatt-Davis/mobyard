@@ -114,7 +114,7 @@
     for (const a of out.opened) if (!save.arenas.includes(a)) save.arenas.push(a);
     save.stats = addStats(save.stats, game);
     if (game.goals) save.advancements = save.advancements.concat(out.advancements);
-    if (game.cosmetics) save.cosmetics = (save.cosmetics || []).concat(out.cosmetics);
+    if (game.cosmetics) { save.cosmetics = (save.cosmetics || []).concat(out.cosmetics); M.Cosmetics.showDecor(save, out.cosmetics); }
     return out;
   }
   const COUNTERS = Object.freeze(['skeletons', 'elites', 'tntBlast', 'slots', 'victories', 'hardWave', 'overworldWave', 'netherWave']);
@@ -294,7 +294,7 @@
     },
     cosmetics: () => {
       const C = M.Cosmetics;
-      return Object.assign(PROFILES.goals(), { cosmetics: C.IDS.slice(), loadout: { hero: 'steve', variants: [], equipped: Object.assign(Object.fromEntries(C.EQUIP_SLOTS.map((k) => [k, C.IDS.find((id) => C.slotOf(id) === k)])), { decor: C.DECOR.slice() }) } });
+      return Object.assign(PROFILES.goals(), { cosmetics: C.IDS.slice(), decorShown: true, loadout: { hero: 'steve', variants: [], equipped: Object.assign(Object.fromEntries(C.EQUIP_SLOTS.map((k) => [k, C.IDS.find((id) => C.slotOf(id) === k)])), { decor: C.DECOR.slice() }) } });
     },
   });
 

@@ -78487,6 +78487,1566 @@
    "frame": 3
   },
   {
+   "file": "spider_a57/spider_walk0_S.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 27
+   },
+   "height_offset": 0,
+   "facing": "S",
+   "frame": 0
+  },
+  {
+   "file": "spider_a57/spider_walk1_S.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 27
+   },
+   "height_offset": 0,
+   "facing": "S",
+   "frame": 1
+  },
+  {
+   "file": "spider_a57/spider_walk0_N.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 27
+   },
+   "height_offset": 0,
+   "facing": "N",
+   "frame": 0
+  },
+  {
+   "file": "spider_a57/spider_walk1_N.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 27
+   },
+   "height_offset": 0,
+   "facing": "N",
+   "frame": 1
+  },
+  {
+   "file": "blast_a58/explosion_big_0.png",
+   "frame_size": {
+    "w": 90,
+    "h": 101
+   },
+   "kind": "fx",
+   "anchor": {
+    "x": 45,
+    "y": 70
+   },
+   "height_offset": 0,
+   "facing": null,
+   "frame": 0
+  },
+  {
+   "file": "blast_a58/explosion_big_1.png",
+   "frame_size": {
+    "w": 90,
+    "h": 101
+   },
+   "kind": "fx",
+   "anchor": {
+    "x": 45,
+    "y": 70
+   },
+   "height_offset": 0,
+   "facing": null,
+   "frame": 1
+  },
+  {
+   "file": "blast_a58/explosion_big_2.png",
+   "frame_size": {
+    "w": 90,
+    "h": 101
+   },
+   "kind": "fx",
+   "anchor": {
+    "x": 45,
+    "y": 70
+   },
+   "height_offset": 0,
+   "facing": null,
+   "frame": 2
+  },
+  {
+   "file": "blast_a58/explosion_big_3.png",
+   "frame_size": {
+    "w": 90,
+    "h": 101
+   },
+   "kind": "fx",
+   "anchor": {
+    "x": 45,
+    "y": 70
+   },
+   "height_offset": 0,
+   "facing": null,
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_walk0_S.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "S",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_walk1_S.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "S",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_walk2_S.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "S",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_walk3_S.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "S",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_walk0_SE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SE",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_walk1_SE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SE",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_walk2_SE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SE",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_walk3_SE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SE",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_walk0_E.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "E",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_walk1_E.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "E",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_walk2_E.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "E",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_walk3_E.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "E",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_walk0_NE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NE",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_walk1_NE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NE",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_walk2_NE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NE",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_walk3_NE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NE",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_walk0_N.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "N",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_walk1_N.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "N",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_walk2_N.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "N",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_walk3_N.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "N",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_walk0_NW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NW",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_walk1_NW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NW",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_walk2_NW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NW",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_walk3_NW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NW",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_walk0_W.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "W",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_walk1_W.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "W",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_walk2_W.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "W",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_walk3_W.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "W",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_walk0_SW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SW",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_walk1_SW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SW",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_walk2_SW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SW",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_walk3_SW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SW",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_charge0_S.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "S",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_charge1_S.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "S",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_charge2_S.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "S",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_charge3_S.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "S",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_charge0_SE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SE",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_charge1_SE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SE",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_charge2_SE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SE",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_charge3_SE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SE",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_charge0_E.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "E",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_charge1_E.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "E",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_charge2_E.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "E",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_charge3_E.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "E",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_charge0_NE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NE",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_charge1_NE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NE",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_charge2_NE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NE",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_charge3_NE.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NE",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_charge0_N.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "N",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_charge1_N.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "N",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_charge2_N.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "N",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_charge3_N.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "N",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_charge0_NW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NW",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_charge1_NW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NW",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_charge2_NW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NW",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_charge3_NW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "NW",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_charge0_W.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "W",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_charge1_W.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "W",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_charge2_W.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "W",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_charge3_W.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "W",
+   "frame": 3
+  },
+  {
+   "file": "ravager_a56/ravager_charge0_SW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SW",
+   "frame": 0
+  },
+  {
+   "file": "ravager_a56/ravager_charge1_SW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SW",
+   "frame": 1
+  },
+  {
+   "file": "ravager_a56/ravager_charge2_SW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SW",
+   "frame": 2
+  },
+  {
+   "file": "ravager_a56/ravager_charge3_SW.png",
+   "frame_size": {
+    "w": 78,
+    "h": 82
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 39,
+    "y": 59
+   },
+   "height_offset": 0,
+   "facing": "SW",
+   "frame": 3
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge0_S.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "S",
+   "frame": 0
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge1_S.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "S",
+   "frame": 1
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge2_S.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "S",
+   "frame": 2
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge3_S.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "S",
+   "frame": 3
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge0_SE.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "SE",
+   "frame": 0
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge1_SE.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "SE",
+   "frame": 1
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge2_SE.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "SE",
+   "frame": 2
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge3_SE.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "SE",
+   "frame": 3
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge0_E.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "E",
+   "frame": 0
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge1_E.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "E",
+   "frame": 1
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge2_E.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "E",
+   "frame": 2
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge3_E.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "E",
+   "frame": 3
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge0_NE.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "NE",
+   "frame": 0
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge1_NE.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "NE",
+   "frame": 1
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge2_NE.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "NE",
+   "frame": 2
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge3_NE.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "NE",
+   "frame": 3
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge0_N.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "N",
+   "frame": 0
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge1_N.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "N",
+   "frame": 1
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge2_N.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "N",
+   "frame": 2
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge3_N.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "N",
+   "frame": 3
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge0_NW.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "NW",
+   "frame": 0
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge1_NW.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "NW",
+   "frame": 1
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge2_NW.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "NW",
+   "frame": 2
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge3_NW.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "NW",
+   "frame": 3
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge0_W.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "W",
+   "frame": 0
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge1_W.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "W",
+   "frame": 1
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge2_W.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "W",
+   "frame": 2
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge3_W.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "W",
+   "frame": 3
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge0_SW.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "SW",
+   "frame": 0
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge1_SW.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "SW",
+   "frame": 1
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge2_SW.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "SW",
+   "frame": 2
+  },
+  {
+   "file": "hoglin_a59/hoglin_charge3_SW.png",
+   "frame_size": {
+    "w": 38,
+    "h": 40
+   },
+   "kind": "character_anim",
+   "anchor": {
+    "x": 19,
+    "y": 26
+   },
+   "height_offset": 0,
+   "facing": "SW",
+   "frame": 3
+  },
+  {
    "file": "portraits_a53/hero_steve.png",
    "frame_size": {
     "w": 24,
@@ -191140,6 +192700,254 @@
    "name": 32,
    "lines": 41,
    "pitch": 9
+  }
+ },
+ "yard_a55": {
+  "facing": "S",
+  "heroes": {
+   "steve": {
+    "file": "characters/hero_idle_S.png",
+    "x": 100,
+    "y": 254
+   },
+   "alex": {
+    "file": "heroes_a25/alex/hero_idle_S.png",
+    "x": 100,
+    "y": 254
+   },
+   "villager": {
+    "file": "heroes_a25/villager/hero_idle_S.png",
+    "x": 100,
+    "y": 254
+   },
+   "ironGolem": {
+    "file": "heroes_a25/ironGolem/hero_idle_S.png",
+    "x": 98,
+    "y": 254
+   }
+  }
+ },
+ "spider_a57": {
+  "frame_size": {
+   "w": 38,
+   "h": 40
+  },
+  "anchor": {
+   "x": 19,
+   "y": 27
+  },
+  "walk": {
+   "fps": 6,
+   "facings": {
+    "S": [
+     "spider_a57/spider_walk0_S.png",
+     "spider_a57/spider_walk1_S.png"
+    ],
+    "N": [
+     "spider_a57/spider_walk0_N.png",
+     "spider_a57/spider_walk1_N.png"
+    ]
+   }
+  }
+ },
+ "blast_a58": {
+  "frames": [
+   "blast_a58/explosion_big_0.png",
+   "blast_a58/explosion_big_1.png",
+   "blast_a58/explosion_big_2.png",
+   "blast_a58/explosion_big_3.png"
+  ],
+  "frame_size": {
+   "w": 90,
+   "h": 101
+  },
+  "anchor": {
+   "x": 45,
+   "y": 70
+  },
+  "radius_u": 72,
+  "duration_s": 0.4,
+  "frame_duration_s": 0.1,
+  "fps": 10,
+  "loop": false
+ },
+ "ravager_a56": {
+  "frame_size": {
+   "w": 78,
+   "h": 82
+  },
+  "anchor": {
+   "x": 39,
+   "y": 59
+  },
+  "walk": {
+   "fps": 8,
+   "facings": {
+    "S": [
+     "ravager_a56/ravager_walk0_S.png",
+     "ravager_a56/ravager_walk1_S.png",
+     "ravager_a56/ravager_walk2_S.png",
+     "ravager_a56/ravager_walk3_S.png"
+    ],
+    "SE": [
+     "ravager_a56/ravager_walk0_SE.png",
+     "ravager_a56/ravager_walk1_SE.png",
+     "ravager_a56/ravager_walk2_SE.png",
+     "ravager_a56/ravager_walk3_SE.png"
+    ],
+    "E": [
+     "ravager_a56/ravager_walk0_E.png",
+     "ravager_a56/ravager_walk1_E.png",
+     "ravager_a56/ravager_walk2_E.png",
+     "ravager_a56/ravager_walk3_E.png"
+    ],
+    "NE": [
+     "ravager_a56/ravager_walk0_NE.png",
+     "ravager_a56/ravager_walk1_NE.png",
+     "ravager_a56/ravager_walk2_NE.png",
+     "ravager_a56/ravager_walk3_NE.png"
+    ],
+    "N": [
+     "ravager_a56/ravager_walk0_N.png",
+     "ravager_a56/ravager_walk1_N.png",
+     "ravager_a56/ravager_walk2_N.png",
+     "ravager_a56/ravager_walk3_N.png"
+    ],
+    "NW": [
+     "ravager_a56/ravager_walk0_NW.png",
+     "ravager_a56/ravager_walk1_NW.png",
+     "ravager_a56/ravager_walk2_NW.png",
+     "ravager_a56/ravager_walk3_NW.png"
+    ],
+    "W": [
+     "ravager_a56/ravager_walk0_W.png",
+     "ravager_a56/ravager_walk1_W.png",
+     "ravager_a56/ravager_walk2_W.png",
+     "ravager_a56/ravager_walk3_W.png"
+    ],
+    "SW": [
+     "ravager_a56/ravager_walk0_SW.png",
+     "ravager_a56/ravager_walk1_SW.png",
+     "ravager_a56/ravager_walk2_SW.png",
+     "ravager_a56/ravager_walk3_SW.png"
+    ]
+   }
+  },
+  "charge": {
+   "fps": 15,
+   "facings": {
+    "S": [
+     "ravager_a56/ravager_charge0_S.png",
+     "ravager_a56/ravager_charge1_S.png",
+     "ravager_a56/ravager_charge2_S.png",
+     "ravager_a56/ravager_charge3_S.png"
+    ],
+    "SE": [
+     "ravager_a56/ravager_charge0_SE.png",
+     "ravager_a56/ravager_charge1_SE.png",
+     "ravager_a56/ravager_charge2_SE.png",
+     "ravager_a56/ravager_charge3_SE.png"
+    ],
+    "E": [
+     "ravager_a56/ravager_charge0_E.png",
+     "ravager_a56/ravager_charge1_E.png",
+     "ravager_a56/ravager_charge2_E.png",
+     "ravager_a56/ravager_charge3_E.png"
+    ],
+    "NE": [
+     "ravager_a56/ravager_charge0_NE.png",
+     "ravager_a56/ravager_charge1_NE.png",
+     "ravager_a56/ravager_charge2_NE.png",
+     "ravager_a56/ravager_charge3_NE.png"
+    ],
+    "N": [
+     "ravager_a56/ravager_charge0_N.png",
+     "ravager_a56/ravager_charge1_N.png",
+     "ravager_a56/ravager_charge2_N.png",
+     "ravager_a56/ravager_charge3_N.png"
+    ],
+    "NW": [
+     "ravager_a56/ravager_charge0_NW.png",
+     "ravager_a56/ravager_charge1_NW.png",
+     "ravager_a56/ravager_charge2_NW.png",
+     "ravager_a56/ravager_charge3_NW.png"
+    ],
+    "W": [
+     "ravager_a56/ravager_charge0_W.png",
+     "ravager_a56/ravager_charge1_W.png",
+     "ravager_a56/ravager_charge2_W.png",
+     "ravager_a56/ravager_charge3_W.png"
+    ],
+    "SW": [
+     "ravager_a56/ravager_charge0_SW.png",
+     "ravager_a56/ravager_charge1_SW.png",
+     "ravager_a56/ravager_charge2_SW.png",
+     "ravager_a56/ravager_charge3_SW.png"
+    ]
+   }
+  }
+ },
+ "hoglin_a59": {
+  "frame_size": {
+   "w": 38,
+   "h": 40
+  },
+  "anchor": {
+   "x": 19,
+   "y": 26
+  },
+  "charge": {
+   "fps": 15,
+   "facings": {
+    "S": [
+     "hoglin_a59/hoglin_charge0_S.png",
+     "hoglin_a59/hoglin_charge1_S.png",
+     "hoglin_a59/hoglin_charge2_S.png",
+     "hoglin_a59/hoglin_charge3_S.png"
+    ],
+    "SE": [
+     "hoglin_a59/hoglin_charge0_SE.png",
+     "hoglin_a59/hoglin_charge1_SE.png",
+     "hoglin_a59/hoglin_charge2_SE.png",
+     "hoglin_a59/hoglin_charge3_SE.png"
+    ],
+    "E": [
+     "hoglin_a59/hoglin_charge0_E.png",
+     "hoglin_a59/hoglin_charge1_E.png",
+     "hoglin_a59/hoglin_charge2_E.png",
+     "hoglin_a59/hoglin_charge3_E.png"
+    ],
+    "NE": [
+     "hoglin_a59/hoglin_charge0_NE.png",
+     "hoglin_a59/hoglin_charge1_NE.png",
+     "hoglin_a59/hoglin_charge2_NE.png",
+     "hoglin_a59/hoglin_charge3_NE.png"
+    ],
+    "N": [
+     "hoglin_a59/hoglin_charge0_N.png",
+     "hoglin_a59/hoglin_charge1_N.png",
+     "hoglin_a59/hoglin_charge2_N.png",
+     "hoglin_a59/hoglin_charge3_N.png"
+    ],
+    "NW": [
+     "hoglin_a59/hoglin_charge0_NW.png",
+     "hoglin_a59/hoglin_charge1_NW.png",
+     "hoglin_a59/hoglin_charge2_NW.png",
+     "hoglin_a59/hoglin_charge3_NW.png"
+    ],
+    "W": [
+     "hoglin_a59/hoglin_charge0_W.png",
+     "hoglin_a59/hoglin_charge1_W.png",
+     "hoglin_a59/hoglin_charge2_W.png",
+     "hoglin_a59/hoglin_charge3_W.png"
+    ],
+    "SW": [
+     "hoglin_a59/hoglin_charge0_SW.png",
+     "hoglin_a59/hoglin_charge1_SW.png",
+     "hoglin_a59/hoglin_charge2_SW.png",
+     "hoglin_a59/hoglin_charge3_SW.png"
+    ]
+   }
   }
  }
 }

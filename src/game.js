@@ -314,7 +314,7 @@
       if (features.pickups) M.Pickups.update(game);
       if (features.score) M.Score.update(game);
       game.hero.walk = game.hero.moving ? (game.hero.walk || 0) + 1 : 0;
-      for (const m of game.mobs) m.walk = m.moving ? (m.walk || 0) + 1 : 0;
+      for (const m of game.mobs) { m.walk = m.moving ? (m.walk || 0) + 1 : 0; M.Anim.step(game, m); }
       if (game.notices.length && ++game.noticeTicks >= M.ticks(E.noticeTime)) { game.notices.shift(); game.noticeTicks = 0; }
       updateEffects();
       return null;

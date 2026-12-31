@@ -147,6 +147,7 @@
     const fresh = due(save);
     const paid = gained({ slotKills: {} }, save.stats).reduce((n, g) => n + g.reward, 0);
     save.cosmetics = (save.cosmetics || []).concat(fresh);
+    showDecor(save, fresh);
     save.emeralds += paid;
     return fresh.length > 0 || paid > 0;
   }
@@ -155,6 +156,7 @@
     if (c === null || save.cosmetics.includes(id) || save.emeralds < c) return false;
     save.emeralds -= c;
     save.cosmetics = save.cosmetics.concat([id]);
+    showDecor(save, [id]);
     return true;
   }
   // Baked from loadout_a33.
@@ -200,6 +202,16 @@
     save.loadout = Object.assign({}, save.loadout, { equipped: equipped(e, save.cosmetics) });
     return true;
   }
+  // MY-144: shows newly granted yard items. decorShown marks that the save's yard items were shown once.
+  function showDecor(save, ids) {
+    const add = ids.filter((id) => DECOR.includes(id));
+    if (!add.length) return false;
+    const e = worn(save);
+    e.decor = (e.decor || []).concat(add);
+    save.loadout = Object.assign({}, save.loadout, { equipped: equipped(e, save.cosmetics) });
+    save.decorShown = true;
+    return true;
+  }
   // What a run draws: a copy of the equipped cosmetics and the pet that follows.
   function look(e, hero) {
     const w = Object.assign({}, e || {});
@@ -213,16 +225,38 @@
     placePet(p, hero);
     return p;
   }
-  function placePet(p, hero) {
+  // MY-154: true when the straight line from the hero to (x, y) is open floor, tested as variety.js tests a pearl.
+  function petClear(arena, hero, x, y) {
+    const A = M.Arena, n = Math.max(20, Math.ceil(Math.hypot(x - hero.x, y - hero.y) - 1e-9));
+    for (let s = 1; s <= n; s++) {
+      const px = hero.x + (x - hero.x) * s / n, py = hero.y + (y - hero.y) * s / n;
+      if (!arena.walkable(A.toCell(px), A.toCell(py), false)) return false;
+      const t = { x: px, y: py };
+      A.resolve(arena, t, false);
+      if (Math.abs(t.x - px) >= 1e-6 || Math.abs(t.y - py) >= 1e-6) return false;
+    }
+    return true;
+  }
+  function petSpot(arena, hero, f) {
+    const back = ((M.DIRS[hero.facing] ? hero.facing : 2) + 4) % 8;
+    for (let r = f; r >= 1; r--) for (const o of [0, 1, -1, 2, -2, 3, -3, 4]) {
+      const d = M.DIRS[(back + o + 8) % 8], x = hero.x + d.x * r, y = hero.y + d.y * r;
+      if (petClear(arena, hero, x, y)) return { x, y };
+    }
+    return { x: hero.x, y: hero.y };
+  }
+  function placePet(p, hero, arena) {
     const d = M.DIRS[hero.facing] || M.DIRS[2], f = P.cosmetics.pet.follow;
-    p.x = hero.x - d.x * f; p.y = hero.y - d.y * f; p.facing = hero.facing; p.moving = false; p.walk = 0;
+    p.x = hero.x - d.x * f; p.y = hero.y - d.y * f;
+    if (arena && !petClear(arena, hero, p.x, p.y)) { const s = petSpot(arena, hero, f); p.x = s.x; p.y = s.y; }
+    p.facing = hero.facing; p.moving = false; p.walk = 0;
     p.trail = [{ x: p.x, y: p.y }, { x: hero.x, y: hero.y }];
   }
   function followPet(game) {
     const p = game.look && game.look.pet;
     if (!p) return;
     const h = game.hero, pearl = game.variety && game.variety.pearl, uses = pearl ? pearl.uses : 0;
-    if (uses !== p.pearls) { p.pearls = uses; placePet(p, h); return; }
+    if (uses !== p.pearls) { p.pearls = uses; placePet(p, h, game.arena); return; }
     const t = p.trail, last = t[t.length - 1];
     if (last.x !== h.x || last.y !== h.y) t.push({ x: h.x, y: h.y });
     let left = P.cosmetics.pet.follow, x = h.x, y = h.y;
@@ -245,6 +279,6 @@
 
   M.Cosmetics = { SLOT_NAMES, BIOMES, ROSTER, MOBS, BOSSES, REGULAR, ITEMS, IDS, PAGES, KINDS, EMERALD_LEVEL, kills, level, defeats, goal, done, complete, completed, seen,
     cost, later, earned, due, gained, rows, award, buy, equipped,
-    EQUIP_PAGES, EQUIP_SLOTS, DECOR, slotOf, worn, isOn, canEquip, toggle, look, followPet };
+    EQUIP_PAGES, EQUIP_SLOTS, DECOR, slotOf, worn, isOn, canEquip, toggle, showDecor, look, followPet };
   if (isNode) module.exports = M;
 })();
